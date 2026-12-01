@@ -113,17 +113,97 @@ async function submit() {
         <span v-if="fieldErrors.confirm" id="signup-confirm-error" class="auth-field-error">{{ fieldErrors.confirm }}</span>
       </div>
 
-      <button class="auth-submit" type="submit" :disabled="pending">
+      <button class="auth-submit signup-submit" type="submit" :disabled="pending">
         {{ pending ? 'Creating account…' : 'Create my free account' }}
-        <span v-if="!pending" aria-hidden="true">→</span>
-        <span v-else class="auth-loader" aria-hidden="true" />
+        <span class="signup-submit-icon" aria-hidden="true">
+          <svg v-if="!pending" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h11m-4-4 4 4-4 4" /></svg>
+          <span v-else class="auth-loader" />
+        </span>
       </button>
-      <p class="auth-terms">By creating an account, you agree to our <RouterLink to="/terms">Terms</RouterLink> and acknowledge our <RouterLink to="/privacy">Privacy Policy</RouterLink>.</p>
+      <div class="signup-terms">
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.75h5.5L15 6.25V16a1.25 1.25 0 0 1-1.25 1.25h-7.5A1.25 1.25 0 0 1 5 16V4a1.25 1.25 0 0 1 1-1.25ZM11.5 3v3.5H15M8 10h4m-4 3h4" /></svg>
+        <p>By creating an account, you agree to our <RouterLink to="/terms">Terms</RouterLink> and acknowledge our <RouterLink to="/privacy">Privacy Policy</RouterLink>.</p>
+      </div>
     </form>
 
-    <p class="auth-switch">Already have an account? <RouterLink :to="loginLink">Log in <span aria-hidden="true">→</span></RouterLink></p>
-    <p class="auth-back"><RouterLink to="/">← Back to home</RouterLink></p>
+    <div class="signup-signin">
+      <p>Already have an account?</p>
+      <RouterLink class="signup-signin-link" :to="loginLink">Log in <span aria-hidden="true">→</span></RouterLink>
+    </div>
   </AuthShell>
 </template>
 
 <style scoped src="./auth-form.css"></style>
+
+<style scoped>
+.signup-submit {
+  position: relative;
+  padding-inline: 48px;
+  min-height: 54px;
+  border-color: #12664f;
+  background: linear-gradient(112deg, #09684f, #07805e);
+}
+.signup-submit:hover:not(:disabled) { background: linear-gradient(112deg, #075740, #096d53); }
+.signup-submit-icon {
+  position: absolute;
+  inset-inline-end: 11px;
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  border: 1px solid #ffffff3d;
+  border-radius: 9px;
+  background: #ffffff1f;
+}
+.signup-submit-icon svg { width: 18px; height: 18px; }
+.signup-terms {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #deece5;
+  border-radius: 10px;
+  background: #f4faf7;
+  color: #47685c;
+  font-size: .77rem;
+  line-height: 1.55;
+}
+.signup-terms svg { width: 17px; height: 17px; flex: none; margin-top: 1px; color: #16624e; }
+.signup-terms p, .signup-signin p { margin: 0; }
+.signup-terms a { color: #075c47; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+.signup-signin {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e2eee7;
+  color: #47685c;
+  font-size: .85rem;
+}
+.signup-signin-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 1px solid #cde5d8;
+  border-radius: 9px;
+  background: #fff;
+  color: #075c47;
+  font-weight: 750;
+}
+.signup-signin-link:hover { background: #edf8f1; color: #074a39; }
+.signup-submit:focus-visible, .signup-terms a:focus-visible, .signup-signin-link:focus-visible { outline: 2px solid #117a5d; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .signup-submit-icon svg { transition: translate .2s ease; }
+  .signup-submit:hover:not(:disabled) .signup-submit-icon svg { translate: 2px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signup-submit:hover:not(:disabled) { transform: none; }
+}
+</style>

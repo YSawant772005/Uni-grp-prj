@@ -1,0 +1,58 @@
+{
+  "target": 50000,
+  "sources": [
+    {
+      "source": "duo_rio_masters",
+      "source_version": "2026-10-23T02:33:42.658490",
+      "parser_sha256": "338a2f09e9dd6e1214b4b5ee89680e0125ec2b16070fed0dc30f477d9f252bef",
+      "snapshot_sha256": "5296b0805e457c4e3c81b3b6d2ac8030f1dc34e889176c9f1d1a039d13236ab3",
+      "raw_rows_retrieved": 2752,
+      "source_reported_rows": 2752,
+      "enumeration_complete": true,
+      "unique_valid_source_offerings": 2194,
+      "invalid_or_conflicted": 0,
+      "warnings": {
+        "joint/partner offering held for relationship review": 91,
+        "row skipped: missing provider identity, offering UUID, or official title": 466,
+        "duplicate offering row skipped: duo:offering:0c3c8996-f165-6c8e-e063-6f41a8c067fb": 1
+      },
+      "count_basis": "Source offering identifiers; not independently reviewed qualification families."
+    },
+    {
+      "source": "fr_monmaster",
+      "source_version": "2025-12-04T08:00:00+00:00",
+      "parser_sha256": "338a2f09e9dd6e1214b4b5ee89680e0125ec2b16070fed0dc30f477d9f252bef",
+      "snapshot_sha256": "3897c7ea7c99318919a15b5427bdab501b9f99b6d1b4e8029566e03b9d51c429",
+      "raw_rows_retrieved": 8167,
+      "source_reported_rows": 8167,
+      "enumeration_complete": true,
+      "unique_valid_source_offerings": 8155,
+      "invalid_or_conflicted": 3,
+      "warnings": {
+        "joint/double award pathway held for relationship review": 9
+      },
+      "count_basis": "Source offering identifiers; not independently reviewed qualification families."
+    },
+    {
+      "source": "au_cricos_masters",
+      "source_version": "2026-09-30T21:39:31.096683",
+      "parser_sha256": "338a2f09e9dd6e1214b4b5ee89680e0125ec2b16070fed0dc30f477d9f252bef",
+      "snapshot_sha256": "149e212a731d3a047fcdda3c26f80fe87a7db79bfaf708aec6c4fdcd650b36f7",
+      "raw_rows_retrieved": 4083,
+      "source_reported_rows": 4083,
+      "enumeration_complete": true,
+      "unique_valid_source_offerings": 3829,
+      "invalid_or_conflicted": 0,
+      "warnings": {
+        "dual or unknown qualification held for review": 254
+      },
+      "count_basis": "Source offering identifiers; not independently reviewed qualification families."
+    }
+  ],
+  "failures": {},
+  "unique_source_offerings_observed": 14178,
+  "shortfall": 35822,
+  "target_observed": false,
+  "database_imported": 0,
+  "notice": "Counts are country-disjoint source offerings, before database identity review. Historical FR 2025 coverage is not current admissions availability."
+}

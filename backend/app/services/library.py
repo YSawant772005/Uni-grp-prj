@@ -24,6 +24,7 @@ from app.models import (
     User,
 )
 from app.services import catalog, eligibility as eligibility_engine
+from app.services.program_quality import academic_completeness, source_verification
 
 MAX_COMPARE_PROGRAMS = 6
 
@@ -45,7 +46,10 @@ def list_saved(db: Session, user: User) -> list[dict]:
     rows = db.execute(
         select(SavedProgram, Program)
         .join(Program, Program.id == SavedProgram.program_id)
-        .where(SavedProgram.user_id == user.id)
+        .join(University, University.id == Program.university_id)
+        .where(SavedProgram.user_id == user.id,
+                Program.publication_status == "published", Program.is_active.is_(True),
+                catalog.interactive_program_clause())
         .order_by(SavedProgram.created_at.desc())).all()
     return [{"program_id": sp.program_id, "note": sp.note,
              "saved_at": sp.created_at.isoformat() if sp.created_at else None,
@@ -55,7 +59,7 @@ def list_saved(db: Session, user: User) -> list[dict]:
 
 def save_program(db: Session, user: User, program_id: uuid.UUID, note: str | None) -> dict:
     program = db.get(Program, program_id)
-    if program is None or program.publication_status != "published" or not program.is_active:
+    if program is None or not catalog.student_visible_program(db, program):
         raise ApiError(404, "NOT_FOUND", "Program not found.")
     existing = db.scalar(select(SavedProgram).where(
         SavedProgram.user_id == user.id, SavedProgram.program_id == program_id))
@@ -96,9 +100,10 @@ def _normalize_ids(program_ids: list[uuid.UUID]) -> list[uuid.UUID]:
 
 
 def _published_programs(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, Program]:
-    rows = db.scalars(select(Program).where(
+    rows = db.scalars(select(Program).join(University, University.id == Program.university_id).where(
         Program.id.in_(ids),
-        Program.publication_status == "published", Program.is_active.is_(True))).all()
+        Program.publication_status == "published", Program.is_active.is_(True),
+        catalog.interactive_program_clause())).all()
     found = {p.id: p for p in rows}
     missing = [str(i) for i in ids if i not in found]
     if missing:
@@ -123,7 +128,10 @@ def compare_programs(db: Session, program_ids: list[uuid.UUID],
         intakes = ctx["intakes"].get(program.id, [])
         deadline = next((i.application_deadline for i in intakes if i.application_deadline), None)
         university = db.get(University, program.university_id)
-        ev = (eligibility_engine.evaluate_program(profile, reqs)
+        is_demo = catalog.interactive_demo_university(university)
+        if is_demo:
+            reqs, intakes, deadline = [], [], None
+        ev = (eligibility_engine.evaluate_for_program(db, profile, program.id)
               if profile is not None and profile.user_id else None)
         columns.append({
             "program_id": program.id,
@@ -131,20 +139,27 @@ def compare_programs(db: Session, program_ids: list[uuid.UUID],
             "university": university.canonical_name if university else None,
             "country_code": program.country_code,
             "degree_level": program.degree_level,
-            "duration_months": program.duration_max_months,
+            "duration_months": program.duration_max_months or (24 if is_demo else None),
             "language": program.delivery_language,
-            "tuition": catalog._money_object(tuition, tuition_prov),
+            "tuition": ((catalog.demo.demo_tuition_money(program, university)
+                         or catalog._money_object(None, None))
+                        if is_demo else catalog._money_object(tuition, tuition_prov)),
             "nearest_deadline": deadline,
             "requirements_total": len(reqs),
             "requirements_unverified": sum(
                 1 for r in reqs
                 if ctx["facts"].get(r.source_fact_id, {}).get("status") != "verified"),
-            "recognition_status": university.recognition_status if university else None,
+            "recognition_status": "unknown" if is_demo else university.recognition_status if university else None,
+            "source_verification": None if is_demo else source_verification(program, university, ctx),
+            "academic_completeness": None if is_demo else academic_completeness(program, ctx),
             "eligibility_status": ev["status"] if ev else None,
+            "is_demo": is_demo,
+            "demo_note": catalog.demo.demo_notice(university) if is_demo else None,
             "data_quality": catalog._data_quality(
-                tuition.status if tuition else None,
+                "unverified" if is_demo else tuition.status if tuition else None,
                 [ctx["facts"].get(r.source_fact_id, {}).get("status", "unverified") for r in reqs],
-                has_intake=bool(intakes), has_program_outcomes=bool(ctx["outcomes"].get(program.id)),
+                has_intake=bool(intakes),
+                has_program_outcomes=not is_demo and bool(ctx["outcomes"].get(program.id)),
             ),
         })
     return {"items": columns, "count": len(columns)}
@@ -161,6 +176,12 @@ def _comparison_out(db: Session, comparison: Comparison) -> dict:
     items = db.execute(
         select(ComparisonItem).where(ComparisonItem.comparison_id == comparison.id)
         .order_by(ComparisonItem.position)).scalars().all()
+    visible_ids = {row[0] for row in db.execute(select(Program.id)
+        .join(University, University.id == Program.university_id).where(
+        Program.id.in_([i.program_id for i in items]),
+        Program.publication_status == "published", Program.is_active.is_(True),
+        catalog.interactive_program_clause())).all()} if items else set()
+    items = [item for item in items if item.program_id in visible_ids]
     ids = [i.program_id for i in items]
     return {
         "id": comparison.id,

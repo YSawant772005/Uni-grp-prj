@@ -1,8 +1,8 @@
 <template>
-  <main id="terms-top" class="ulg-legal ulg-terms">
+  <div id="terms-top" class="ulg-legal ulg-terms">
     <section class="ulg-hero" aria-labelledby="terms-heading">
       <div class="ulg-hero-copy">
-        <p class="ulg-eyebrow"><span class="ulg-status-dot" /> UNISHORTLIST / IMPORTANT INFORMATION</p>
+        <p class="ulg-eyebrow"><span class="ulg-status-dot" aria-hidden="true" /> GRADORBIT / TERMS &amp; LIMITATIONS</p>
         <h1 id="terms-heading">Know the details. <span>Decide with confidence.</span></h1>
         <p class="ulg-lead">Read this before relying on anything this tool tells you.</p>
         <div class="ulg-hero-links">
@@ -13,40 +13,30 @@
       <div class="ulg-hero-art" aria-hidden="true">
         <div class="ulg-orbit ulg-orbit-outer" />
         <div class="ulg-orbit ulg-orbit-inner" />
-        <div class="ulg-float ulg-float-main"><span class="ulg-shield">≋</span><strong>Evidence first</strong><small>Clear facts, visible limitations</small></div>
+        <div class="ulg-art-shadow" />
+        <div class="ulg-float ulg-float-main">
+          <span class="ulg-shield">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 4h11l6 6v15a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3Zm11 0v6h6M11 12h4m-4 5h10m-10 5h10" />
+            </svg>
+          </span>
+          <strong>Evidence first</strong><small>Clear facts, visible limitations</small>
+        </div>
         <div class="ulg-float ulg-float-one"><span>✦</span> Know the evidence</div>
         <div class="ulg-float ulg-float-two"><span>✓</span> Check the source</div>
       </div>
     </section>
 
-    <div class="ulg-quick-notes" aria-label="Terms overview">
-      <div class="ulg-quick-note"><span class="ulg-quick-icon">01</span><div><strong>No admission guarantees</strong><small>Support for decisions, not promises</small></div></div>
-      <div class="ulg-quick-note"><span class="ulg-quick-icon">02</span><div><strong>Visible data quality</strong><small>Evidence is labeled clearly</small></div></div>
-      <div class="ulg-quick-note"><span class="ulg-quick-icon">03</span><div><strong>Illustrative estimates</strong><small>Costs and ROI are not predictions</small></div></div>
-    </div>
-
-    <div class="ulg-layout">
-      <aside class="ulg-sidebar" aria-label="Terms and limitations sections">
-        <div class="ulg-sidebar-inner">
-          <p class="ulg-side-label">ON THIS PAGE</p>
-          <nav class="ulg-side-nav" aria-label="Terms and limitations table of contents">
-            <a href="#terms-decisions"><span>01</span> Decision support</a>
-            <a href="#terms-data"><span>02</span> Data quality</a>
-            <a href="#terms-tools"><span>03</span> Illustrative tools</a>
-            <a href="#terms-sources"><span>04</span> Sources and review</a>
-          </nav>
-          <div class="ulg-sidebar-help">
-            <span class="ulg-side-help-symbol" aria-hidden="true">✦</span>
-            <strong>Use evidence thoughtfully</strong>
-            <p>Review eligibility and cost information before making study decisions.</p>
-            <RouterLink to="/discover">Browse programs <span aria-hidden="true">→</span></RouterLink>
-          </div>
-        </div>
-      </aside>
+    <nav class="ulg-quick-notes" aria-label="Terms overview">
+      <a class="ulg-quick-note" href="#terms-decisions"><span class="ulg-quick-icon" aria-hidden="true">01</span><span><strong>No admission guarantees</strong><small>Support for decisions, not promises</small></span></a>
+      <a class="ulg-quick-note" href="#terms-data"><span class="ulg-quick-icon" aria-hidden="true">02</span><span><strong>Visible data quality</strong><small>Evidence is labelled clearly</small></span></a>
+      <a class="ulg-quick-note" href="#terms-tools"><span class="ulg-quick-icon" aria-hidden="true">03</span><span><strong>Illustrative estimates</strong><small>Costs and ROI are not predictions</small></span></a>
+      <a class="ulg-quick-note" href="#terms-sources"><span class="ulg-quick-icon" aria-hidden="true">04</span><span><strong>Sources and review</strong><small>How information is checked</small></span></a>
+    </nav>
 
       <div class="ulg-content">
         <div class="ulg-intro">
-          <span class="ulg-mini-eyebrow">HOW TO USE UNISHORTLIST</span>
+          <span class="ulg-mini-eyebrow">HOW TO USE GRADORBIT</span>
           <h2>Helpful tools. Clear expectations.</h2>
           <p>Understand how recommendations, estimated costs, and evidence should be interpreted.</p>
         </div>
@@ -92,10 +82,9 @@
           </p>
         </section>
 
-        <div class="ulg-bottom-bar"><span>UniShortlist · Terms and limitations</span><a href="#terms-top">Back to top ↑</a></div>
+        <div class="ulg-bottom-bar"><span>GradOrbit · Terms and limitations</span><a href="#terms-top">Back to top ↑</a></div>
       </div>
-    </div>
-  </main>
+  </div>
 </template>
 
 <style src="./legal-pages.css"></style>

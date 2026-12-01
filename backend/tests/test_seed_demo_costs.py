@@ -103,24 +103,21 @@ def test_existing_fees_are_not_overwritten(db):
     assert p.campus_id is None
 
 
-def test_cost_calculation_identifies_synthetic_sources(db, monkeypatch):
-    # For the isolated SQLite run only, replace the optional FastAPI error
-    # dependency; the actual project uses app.core.errors normally.
-    import sys
-    import types
-    stub = types.ModuleType('app.core.errors')
-    stub.ApiError = RuntimeError
-    monkeypatch.setitem(sys.modules, 'app.core.errors', stub)
-    from app.services.costs import calculate
+def test_synthetic_costs_stay_scoped_to_fictional_fixtures(db):
     seed_matching_demo(db, ['GB'], 1)
     db.commit()
     seed_demo_costs(db)
     db.commit()
     program = db.scalar(select(Program).where(Program.country_code == 'GB').limit(1))
-    result = calculate(db, program_id=program.id, currency='GBP')
-    tuition = next(row for row in result['items'] if row['cost_type'] == 'tuition')
-    living = next(row for row in result['items'] if row['cost_type'] == 'living')
-    assert 'FICTIONAL DEMO' in tuition['note']
-    assert 'FICTIONAL DEMO' in living['note']
-    assert tuition['status'] == 'estimated'
-    assert living['status'] == 'estimated'
+    costs = scoring.estimate_program_cost(db, program)
+    assert costs['tuition_status'] == 'estimated'
+    assert costs['tuition_total'] == Decimal('33000.00')
+    assert costs['living_total'] == Decimal('31200.00')
+    fee = db.scalar(select(ProgramFee).where(ProgramFee.program_id == program.id))
+    assert fee.student_category == 'fictional_demo_qa'
+    assert fee.fact_id is None
+    campus = db.get(Campus, program.campus_id)
+    city = db.get(City, campus.city_id)
+    assert city.name.startswith('FICTIONAL DEMO')
+    assert all(row.student_lifestyle.startswith('FICTIONAL DEMO')
+               for row in db.scalars(select(LivingCostFact).where(LivingCostFact.city_id == city.id)))

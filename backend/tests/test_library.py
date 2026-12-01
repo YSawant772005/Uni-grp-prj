@@ -6,7 +6,9 @@ import pytest
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.db.seed import run_seed
-from app.models import Program
+from app.models import Field, Program, University
+from app.services.demo_details import build_demo_details
+from sqlalchemy import select
 from conftest import _truncate_all
 
 ONBOARDING = {
@@ -39,6 +41,23 @@ def _seeded():
     session = SessionLocal()
     _truncate_all(session)
     run_seed(session)
+    field = session.scalar(select(Field).where(Field.key == "computer_science"))
+    for number in range(3):
+        university = University(
+            canonical_name=f"Fictional Sample College {number}",
+            slug=f"demo-mass-university-99999{number}", country_code="DE",
+            external_identifiers={"demo_fixture": True, "synthetic": True,
+                                  **build_demo_details(999990 + number, "DE")},
+        )
+        session.add(university)
+        session.flush()
+        session.add(Program(
+            university_id=university.id, country_code="DE",
+            canonical_name=f"Master of Science in Fictional Computing {number} — SYNTHETIC DEMO",
+            slug=f"demo-mass-prog-99999{number}-computing", degree_level="masters",
+            field_id=field.id, publication_status="published", is_active=True,
+        ))
+    session.commit()
     yield session
     session.close()
 
@@ -57,7 +76,8 @@ def _register(client):
 
 
 def _program_ids(db, limit=8):
-    return [str(p.id) for p in db.query(Program).order_by(Program.id).limit(limit).all()]
+    return [str(p.id) for p in db.query(Program).filter(
+        Program.slug.like("demo-mass-prog-%")).order_by(Program.id).limit(limit).all()]
 
 
 class TestSavedPrograms:
@@ -105,7 +125,7 @@ class TestCompare:
         assert r.status_code == 200 and r.json()["count"] == 2
 
     def test_max_programs_validated(self, db, client):
-        ids = _program_ids(db, 8)
+        ids = _program_ids(db, 3) + [str(uuid.uuid4()) for _ in range(5)]
         r = client.post("/api/v1/programs/compare", json={"program_ids": ids})
         assert r.status_code == 422
         assert r.json()["error"]["details"][0]["field"] == "program_ids"
@@ -128,7 +148,11 @@ class TestCompare:
                 assert item["data_quality"]["status"] in ("partial", "unreliable", "missing")
             else:
                 assert cell["unit"] in ("EUR", "GBP", "USD", "AUD", "CAD", "INR")
-                assert cell["period"] and cell["source"]["url"].startswith("http")
+                assert cell["period"]
+                if item["is_demo"]:
+                    assert cell["status"] == "unverified" and cell["source"] is None
+                else:
+                    assert cell["source"]["url"].startswith("http")
             assert item["data_quality"]["status"] in ("good", "partial", "unreliable", "missing")
             assert isinstance(item["data_quality"]["warnings"], list)
 

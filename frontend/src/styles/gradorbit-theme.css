@@ -1,0 +1,49 @@
+/* GradOrbit brand layer — intentionally additive; existing Vue components and API flows unchanged. */
+:root { --go-emerald:#087e61; --go-mint:#58e2a8; --go-navy:#06342f; }
+.gradorbit-mark { width:40px; height:40px; flex:none; display:inline-block; object-fit:contain; filter:drop-shadow(0 3px 9px rgba(5,94,69,.13)); transition:transform .38s cubic-bezier(.21,.7,.2,1),filter .38s ease; }
+:is(.brand,.onboarding-brand,.footer-brand,.admin-brand):hover .gradorbit-mark { transform:rotate(-9deg) translateY(-3px) scale(1.07);filter:drop-shadow(0 8px 11px rgba(9,157,110,.28)); }
+.gradorbit-wordmark { display:inline-flex; gap:0;align-items:baseline;font-weight:850; letter-spacing:-.045em;white-space:nowrap; }
+.gradorbit-wordmark > span {color:#099f78;}
+.footer-brand .gradorbit-wordmark > span, .admin-brand .gradorbit-accent {color:#66e9b4;}
+.site-header .gradorbit-mark,.onboarding-brand .gradorbit-mark {width:38px;height:38px;}
+.site-header-public .brand,.site-header-app .brand {align-items:center;}
+.admin-sidebar .gradorbit-mark {width:42px;height:42px;}
+.admin-brand-copy strong {letter-spacing:-.04em;}
+.admin-brand .gradorbit-accent {color:#66e9b4;}
+.footer-brand .gradorbit-mark {width:42px;height:42px;}
+.auth-mobile-tag img {vertical-align:middle; object-fit:contain;}
+.gradorbit-map-logo {object-fit:contain;display:block;filter:drop-shadow(0 3px 8px rgba(9,157,110,.18));}
+/* Transparent orbit accents over existing CSS 3D campus (no new 3D dependencies). */
+.landing-hero .landing-eyebrow {background:linear-gradient(110deg,#e1f9eb,#eefdf6); border-color:#a4e7c6;}
+.landing-hero h1 span {background:linear-gradient(115deg,#12b980,#078b69 65%,#2db99c);background-clip:text;-webkit-background-clip:text;color:transparent;}
+.campus-visual .gradorbit-hero-spark {position:absolute;pointer-events:none;z-index:5;display:grid;place-items:center;color:#0abf8b;text-shadow:0 4px 18px rgba(47,208,151,.4);animation:goSparkFloat 5.8s ease-in-out infinite alternate;}
+.gradorbit-hero-spark-one {top:18%;left:15%;font-size:25px;}
+.gradorbit-hero-spark-two {top:26%;right:9%;font-size:30px;animation-delay:-2.3s!important;}
+.gradorbit-hero-spark-three {bottom:20%;right:16%;font-size:23px;animation-delay:-4.5s!important;}
+/* All student and admin screens: subtle, reusable entrances and hover elevations. */
+.uds-hero,.upf-hero,.admin-welcome-banner,.landing-hero-copy {animation:goHeroEnter .75s cubic-bezier(.2,.85,.25,1) both;}
+.uds-stats .uds-stat,.upf-stats .upf-stat-card,.admin-metric-grid .admin-metric-card,.landing-feature-card,.landing-step-card,.landing-destination-card {transition:transform .28s ease,box-shadow .28s ease,border-color .28s ease;}
+:is(.uds-stats .uds-stat,.upf-stats .upf-stat-card,.admin-metric-grid .admin-metric-card,.landing-feature-card,.landing-step-card,.landing-destination-card):hover {transform:translateY(-5px);box-shadow:0 22px 36px rgba(10,76,58,.12);}
+.uds-stats .uds-stat:nth-child(2),.admin-metric-grid .admin-metric-card:nth-child(2) {animation-delay:.09s;}
+.uds-stats .uds-stat:nth-child(3),.admin-metric-grid .admin-metric-card:nth-child(3) {animation-delay:.18s;}
+.uds-stats .uds-stat:nth-child(4),.admin-metric-grid .admin-metric-card:nth-child(4) {animation-delay:.27s;}
+.uds-stats .uds-stat,.admin-metric-grid .admin-metric-card {animation:goCardEnter .6s cubic-bezier(.2,.85,.25,1) both;}
+.auth-page .auth-orb-one {animation:goOrbitShift 10s ease-in-out infinite alternate;}
+.auth-page .auth-orb-two {animation:goOrbitShift 12s ease-in-out -4s infinite alternate-reverse;}
+.auth-illustration .gradorbit-map-logo {animation:goSparkFloat 5s ease-in-out infinite;}
+.admin-sidebar .gradorbit-mark {animation:goMarkFloat 5.5s ease-in-out infinite;}
+:where(.profile-start-page,.upf-page,.uds-dashboard,.admin-main-content) {scroll-behavior:smooth;}
+@keyframes goMarkFloat {0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(-3deg)}}
+@keyframes goSparkFloat {0%,100%{transform:translate3d(0,0,0) rotate(-8deg);opacity:.65}50%{transform:translate3d(9px,-15px,0) rotate(7deg);opacity:1}}
+@keyframes goOrbitShift {0%,100%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(-12px,14px,0) scale(1.075)}}
+@keyframes goHeroEnter {from{opacity:0;transform:translate3d(0,18px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes goCardEnter {from{opacity:0;transform:translate3d(0,16px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@media (max-width:620px){.gradorbit-mark,.site-header .gradorbit-mark,.onboarding-brand .gradorbit-mark {width:34px;height:34px;} .footer-brand .gradorbit-mark {width:38px;height:38px;} .gradorbit-hero-spark-three {display:none;}}
+@media (prefers-reduced-motion:reduce){.gradorbit-mark,.gradorbit-map-logo,.campus-visual .gradorbit-hero-spark,.auth-page .auth-orb-one,.auth-page .auth-orb-two,.admin-sidebar .gradorbit-mark,.site-header .gradorbit-mark,.uds-hero,.upf-hero,.admin-welcome-banner,.landing-hero-copy,.uds-stats .uds-stat,.admin-metric-grid .admin-metric-card {animation:none!important;transition:none!important;} :is(.uds-stats .uds-stat,.upf-stats .upf-stat-card,.admin-metric-grid .admin-metric-card,.landing-feature-card,.landing-step-card,.landing-destination-card):hover {transform:none;}}
+/* Consistent micro-interactions across the remaining student pages, without changing routing. */
+.shell-app .app-workspace > * {animation:goHeroEnter .55s cubic-bezier(.2,.85,.25,1) both;}
+.shell-app .app-workspace .card {transition:box-shadow .26s ease,border-color .26s ease,transform .26s ease;}
+.shell-app .app-workspace .card:hover {transform:translateY(-3px);box-shadow:0 18px 31px rgba(14,78,57,.1);}
+.shell-app .app-workspace :is(.btn-primary,.uds-button-main) {transition:transform .24s ease,box-shadow .24s ease,background-color .24s ease;}
+.shell-app .app-workspace :is(.btn-primary,.uds-button-main):hover {transform:translateY(-2px);box-shadow:0 12px 24px rgba(8,126,97,.19);}
+@media (prefers-reduced-motion:reduce){.shell-app .app-workspace > * {animation:none!important;}.shell-app .app-workspace .card,.shell-app .app-workspace :is(.btn-primary,.uds-button-main){transition:none!important;}.shell-app .app-workspace :is(.card,.btn-primary,.uds-button-main):hover{transform:none!important;}}

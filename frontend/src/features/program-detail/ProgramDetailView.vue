@@ -21,6 +21,8 @@ const auth = useAuthStore()
 const ui = useUiStore()
 
 const programId = computed(() => String(route.params.programId))
+const isProfilePreview = computed(() => route.query.preview === '1')
+const isDemoCatalog = computed(() => route.query.demo === '1')
 
 const TABS = ['overview', 'requirements', 'fees', 'outcomes', 'living', 'reviews', 'intakes', 'evidence'] as const
 const TAB_LABELS: Record<(typeof TABS)[number], string> = {
@@ -43,19 +45,26 @@ watch(activeTab, (tab) => {
   void router.replace({ query: { ...route.query, tab: tab === 'overview' ? undefined : tab } })
 })
 
-const programState = useAsync(() => catalog.program(programId.value), { immediate: true })
+const programState = useAsync(() => isDemoCatalog.value
+  ? catalog.demoProgram(programId.value)
+  : isProfilePreview.value
+    ? catalog.profilePreviewProgram(programId.value)
+    : catalog.program(programId.value), { immediate: true })
 const evidencePage = ref(1)
 const evidenceState = useAsync(
-  () => catalog.evidence(programId.value, evidencePage.value),
+  () => isProfilePreview.value || isDemoCatalog.value ? Promise.resolve({ items: [], page: 1, page_size: 20, total_items: 0, total_pages: 0 }) : catalog.evidence(programId.value, evidencePage.value),
   { immediate: true },
 )
-const outcomesState = useAsync(() => catalog.outcomes(programId.value), { immediate: true })
+const outcomesState = useAsync(() => isProfilePreview.value || isDemoCatalog.value ? Promise.resolve({ items: [] }) : catalog.outcomes(programId.value), { immediate: true })
 
 const program = computed(() => programState.data.value)
-const isFictionalDemo = computed(() => Boolean(program.value && (
-  /fictional demo|^demo(?:\s|_)/i.test(program.value.name) ||
-  /fictional demo|^demo(?:\s|_)/i.test(program.value.university.name)
-)))
+const isFictionalDemo = computed(() => Boolean(
+  isProfilePreview.value || isDemoCatalog.value || program.value?.university.is_demo ||
+  (program.value && (
+    /fictional demo|^demo(?:\s|_)/i.test(program.value.name) ||
+    /fictional demo|^demo(?:\s|_)/i.test(program.value.university.name)
+  ))
+))
 const countryLabel = computed(() => {
   const code = program.value?.country_code
   if (!code) return 'Unknown destination'
@@ -80,7 +89,7 @@ const checking = ref(false)
 const evaluation = ref<Awaited<ReturnType<typeof recommendations.evaluate>> | null>(null)
 
 
-watch(programId, () => {
+watch([programId, isProfilePreview, isDemoCatalog], () => {
   evaluation.value = null
   evidencePage.value = 1
   void programState.run()
@@ -134,7 +143,8 @@ async function checkEligibility() {
             <span aria-hidden="true">·</span> <StatusBadge :status="program.university.recognition_status" />
           </p>
           <div class="ud-program-name"><span>Selected program</span><strong>{{ program.name }}</strong></div>
-          <span v-if="isFictionalDemo" class="ud-demo">FICTIONAL DEMO — testing data, not a real institution</span>
+          <div v-if="program.demo_department" class="ud-program-name">{{ program.demo_department }}</div>
+          <span v-if="isFictionalDemo" class="ud-demo">{{ program.preview_notice || 'FICTIONAL DEMO — not a real institution or programme' }}</span>
         </div>
         <div class="ud-hero-actions">
           <SaveToggle :program-id="program.id" />
@@ -182,11 +192,12 @@ async function checkEligibility() {
                 <p>{{ program.description || `Explore ${program.name} at ${program.university.name}. Program information is displayed only where it is available from the catalogue.` }}</p>
                 <dl class="ud-highlights">
                   <div><dt>Program</dt><dd>{{ program.name }}</dd></div>
-                  <div><dt>Field</dt><dd>{{ program.field.display_name }}</dd></div>
+                  <div><dt>Field</dt><dd>{{ program.field?.display_name || 'Not available' }}</dd></div>
                   <div><dt>Teaching language</dt><dd>{{ program.language || 'Not available' }}</dd></div>
                   <div><dt>Study mode</dt><dd>{{ humanize(program.study_mode) }}</dd></div>
                 </dl>
                 <a v-if="program.official_program_url" class="ud-source-link" :href="program.official_program_url" target="_blank" rel="noopener noreferrer">Official program page ↗</a>
+                <a v-else-if="program.official_registry_reference?.url" class="ud-source-link" :href="program.official_registry_reference.url" target="_blank" rel="noopener noreferrer">Official government registry ↗</a>
                 <p v-else class="ud-mini-note">Official program page not available.</p>
               </div>
             </div>
@@ -204,17 +215,28 @@ async function checkEligibility() {
           <article class="ud-card"><h3>Recognition status</h3><StatusBadge :status="program.university.recognition_status"/><p class="ud-mini-note">Check awarding body and local recognition before applying.</p></article>
         </div>
 
+        <article v-if="program.university.amenities?.length" class="ud-card ud-tab-card">
+          <h2>Campus &amp; amenities</h2>
+          <p class="small muted">{{ program.university.campus_setting || 'Campus facilities' }}</p>
+          <div class="row" style="flex-wrap:wrap; gap:6px">
+            <span v-for="amenity in program.university.amenities" :key="amenity" class="badge badge-neutral">{{ amenity }}</span>
+          </div>
+          <p v-if="program.demo_note || program.university.is_demo" class="small muted">{{ program.demo_note || 'Illustrative demo facilities — fictional and unverified.' }}</p>
+        </article>
+
         <!-- eligibility check (explicit action, never implied) -->
         <div class="card">
           <h2>Check against my profile</h2>
           <p class="muted small" style="margin-top: 0">
-            Runs a requirement-by-requirement check using your saved profile. This is an
-            interpretation of published requirements - never a claim of admission.
+            {{ isFictionalDemo
+              ? 'Runs an illustrative check against your saved profile. Demo requirements are fictional; eligibility cannot be verified.'
+              : 'Runs a requirement-by-requirement check using your saved profile. This is an interpretation of published requirements - never a claim of admission.' }}
           </p>
           <button class="btn btn-primary" type="button" :disabled="checking" @click="checkEligibility">
             {{ checking ? 'Evaluating…' : auth.isAuthenticated ? 'Check my eligibility' : 'Log in to check eligibility' }}
           </button>
           <div v-if="evaluation?.items?.length" class="stack-sm" style="margin-top: 12px">
+            <p v-if="evaluation.items[0].demo_note" class="banner banner-warn">{{ evaluation.items[0].demo_note }}</p>
             <div class="row">
               <StatusBadge :status="evaluation.items[0].status" />
               <span class="small muted">{{ evaluation.items[0].requirements.length }} requirements evaluated</span>
@@ -295,6 +317,7 @@ async function checkEligibility() {
       <section v-else-if="activeTab === 'fees'" class="ud-card ud-tab-card">
         <h2>Cost &amp; Scholarships</h2>
         <p class="ud-muted">Tuition and fee figures are listed only when available. Synthetic demo figures are not official university prices.</p>
+        <p v-if="program.demo_note || program.university.is_demo" class="small muted">{{ program.demo_note || 'Fictional demo figures — unverified and not official prices.' }}</p>
         <div class="ud-inline-actions"><RouterLink :to="`/finance?program=${program.id}`">Calculate total costs →</RouterLink><RouterLink to="/scholarships">Explore scholarships →</RouterLink></div>
         <h3>Tuition and fees</h3>
         <div v-if="program.fees.length" class="table-wrap">
@@ -355,7 +378,7 @@ async function checkEligibility() {
             <article><span>Country</span><strong>{{ countryLabel }}</strong><small>Study destination</small></article>
             <article><span>Verified living expenses</span><strong>Not available</strong><small>Use the finance tool for available estimates</small></article>
           </div>
-          <div class="ud-inline-actions"><RouterLink :to="`/destinations/${program.country_code}`">View destination guide →</RouterLink><RouterLink :to="`/finance?program=${program.id}`">Explore living costs →</RouterLink></div>
+           <div class="ud-inline-actions"><RouterLink :to="`/destinations/${program.country_code}`">View destination guide →</RouterLink><RouterLink :to="`/finance?program=${program.id}`">Explore living costs →</RouterLink></div>
         </div>
       </section>
       <section v-else-if="activeTab === 'reviews'" class="ud-section">

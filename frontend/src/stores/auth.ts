@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { auth } from '../services/api/account'
 import { isApiError } from '../services/api/client'
 import type { AuthUser } from '../types/api'
+import { useSavedStore } from './saved'
 
 /**
  * localStorage marker meaning "a session may exist". It avoids probing
@@ -57,19 +58,24 @@ export const useAuthStore = defineStore('auth', {
       this.markSession()
     },
     async logout() {
+      // Update the UI before the network round-trip. The server request must
+      // still run to clear cookies and revoke the session.
+      this.clearUser()
       try {
         await auth.logout()
-      } finally {
-        this.user = null
-        this.loaded = true
-        this.clearSession()
+      } catch {
+        // A failed request cannot restore the local session. The caller can
+        // notify the user that server-side sign-out was not confirmed.
+        return false
       }
+      return true
     },
     /** Invoked by the client's unauthorized handler when refresh failed. */
     clearUser() {
       this.user = null
       this.loaded = true
       this.clearSession()
+      useSavedStore().$reset()
     },
     markSession() {
       localStorage.setItem(SESSION_MARKER, '1')

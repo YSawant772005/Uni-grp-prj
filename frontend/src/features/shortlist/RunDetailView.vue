@@ -5,13 +5,14 @@ import { recommendations } from '../../services/api/account'
 import { isApiError } from '../../services/api/client'
 import { useAsync } from '../../composables/useAsync'
 import { useUiStore } from '../../stores/ui'
-import { formatDate, formatNumber, formatValue, humanize } from '../../utils/format'
+import { formatDate, formatValue, humanize } from '../../utils/format'
 import AsyncState from '../../components/AsyncState.vue'
 import ShortlistDataWarnings from '../../components/ShortlistDataWarnings.vue'
 import CompareToggle from '../../components/CompareToggle.vue'
 import SaveToggle from '../../components/SaveToggle.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
 import ShortlistPagination from '../../components/ShortlistPagination.vue'
+import FitBreakdown from './FitBreakdown.vue'
 import type { ExplanationEntry, RecommendationItem, TierKey } from '../../types/api'
 
 /** Step 7 - UI filters are client-side and never alter the saved recommendation run. */
@@ -20,8 +21,8 @@ const router = useRouter()
 const ui = useUiStore()
 const runId = computed(() => String(route.params.runId))
 const runState = useAsync(() => recommendations.getRun(runId.value), { immediate: true })
-const explanationsState = useAsync(() => recommendations.explanations(runId.value), { immediate: true })
-const run = computed(() => runState.data.value)
+const explanationsState = useAsync(() => recommendations.explanations(runId.value, { excluded_only: true }))
+const run = computed(() => runState.data.value?.run_id === runId.value ? runState.data.value : null)
 
 const TIERS: { key: TierKey; label: string; hint: string }[] = [
   { key: 'ambitious', label: 'Ambitious', hint: 'Stretch programs: some published requirements may be challenging.' },
@@ -37,39 +38,54 @@ const minFitPercent = ref(0)
 const sortBy = ref<'best' | 'name' | 'country'>('best')
 const query = ref('')
 const showExcluded = ref(false)
+const isDemoRun = computed(() => run.value?.data_warnings.some((warning) => warning.startsWith('fictional_demo_')))
 // Pagination is applied *after* filtering and sorting, so totals stay accurate.
 const resultsPage = ref(1)
 const resultsPageSize = ref(6)
 const excludedPage = ref(1)
 const excludedPageSize = ref(6)
 
-/** The run is the source of truth for tier membership. Explanation details enrich it. */
-const allItems = computed<(RecommendationItem | ExplanationEntry)[]>(() => {
-  const byProgram = new Map<string, RecommendationItem | ExplanationEntry>()
-  const details = new Map((explanationsState.data.value?.items ?? []).map((item) => [item.program_id, item]))
+function programDetailsPath(item: RecommendationItem | ExplanationEntry): string {
+  return `/programs/${item.program_id}${item.is_demo_preview ? '?demo=1' : ''}`
+}
+
+const allItems = computed(() => {
+  const byProgram = new Map<string, RecommendationItem>()
   for (const tier of TIERS) {
     for (const item of run.value?.tiers[tier.key] ?? []) {
-      const enriched = details.get(item.program_id)
-      byProgram.set(item.program_id, enriched ? { ...item, ...enriched, tier: tier.key } : { ...item, tier: tier.key })
+      byProgram.set(item.program_id, { ...item, tier: tier.key })
     }
   }
   return [...byProgram.values()]
 })
 
-const excluded = computed(() => (explanationsState.data.value?.items ?? []).filter((item) => item.tier === null))
+const excluded = computed(() => explanationsState.data.value?.run_id === runId.value
+  ? explanationsState.data.value.items : [])
 const counts = computed(() => ({
   all: allItems.value.length,
   ambitious: allItems.value.filter((item) => item.tier === 'ambitious').length,
   target: allItems.value.filter((item) => item.tier === 'target').length,
   safer_fit: allItems.value.filter((item) => item.tier === 'safer_fit').length,
 }))
-
-function countryName(code: string): string {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code.toUpperCase()) ?? code.toUpperCase()
-  } catch {
-    return code.toUpperCase()
+watch(() => run.value?.excluded_count && (showExcluded.value || !counts.value.all)
+  ? run.value.run_id : null, (id) => {
+  if (id && explanationsState.data.value?.run_id !== id) {
+    void explanationsState.run()
   }
+})
+
+const countryNames = new Map<string, string>()
+function countryName(code: string): string {
+  const known = countryNames.get(code)
+  if (known) return known
+  let label = code.toUpperCase()
+  try {
+    label = new Intl.DisplayNames(['en'], { type: 'region' }).of(label) ?? label
+  } catch {
+    // Keep the country code when a display name is unavailable.
+  }
+  countryNames.set(code, label)
+  return label
 }
 
 const countries = computed(() => {
@@ -132,7 +148,14 @@ watch([tierFilter, selectedCountries, selectedStatuses, minFitPercent, sortBy, q
 // Keep page indices valid if a recommendation run refreshes or is replaced.
 watch(resultsTotalPages, (lastPage) => { resultsPage.value = Math.min(resultsPage.value, lastPage) })
 watch(excludedTotalPages, (lastPage) => { excludedPage.value = Math.min(excludedPage.value, lastPage) })
-watch(runId, () => { resultsPage.value = 1; excludedPage.value = 1 })
+watch(runId, () => {
+  resultsPage.value = 1
+  excludedPage.value = 1
+  showExcluded.value = false
+  explanationCache.value = {}
+  matchDialog.value?.close()
+  void runState.run()
+})
 function changeResultsPageSize(size: number) { resultsPageSize.value = size; resultsPage.value = 1 }
 function changeExcludedPageSize(size: number) { excludedPageSize.value = size; excludedPage.value = 1 }
 
@@ -161,8 +184,30 @@ function resetFilters() {
 function fitPercent(score: number | null): number | null {
   return score === null ? null : Math.max(0, Math.min(100, Math.round(score * 100)))
 }
-function explainItem(item: RecommendationItem | ExplanationEntry): ExplanationEntry | null {
-  return 'why' in item ? item : null
+function programLabel(name: string): string {
+  return name.replace(/\s*(?:—|–|-)?\s*(?:\[FICTIONAL DEMO\]|SYNTHETIC DEMO)\s*$/i, '').trim()
+}
+const explanationCache = ref<Record<string, { loading: boolean; entry?: ExplanationEntry }>>({})
+const matchDialog = ref<HTMLDialogElement | null>(null)
+const selectedMatch = ref<RecommendationItem | null>(null)
+const matchDetails = computed(() => selectedMatch.value ? explanationCache.value[selectedMatch.value.program_id] : undefined)
+function openMatch(item: RecommendationItem) {
+  const dialog = matchDialog.value
+  if (!dialog || dialog.open) return
+  selectedMatch.value = item
+  dialog.showModal()
+  void loadExplanation(item.program_id)
+}
+async function loadExplanation(id: string) {
+  const currentRun = runId.value
+  if (explanationCache.value[id]?.loading || explanationCache.value[id]?.entry) return
+  explanationCache.value[id] = { loading: true }
+  try {
+    const { items } = await recommendations.explanations(currentRun, { program_id: id })
+    if (runId.value === currentRun) explanationCache.value[id] = { loading: false, entry: items[0] }
+  } catch {
+    if (runId.value === currentRun) explanationCache.value[id] = { loading: false }
+  }
 }
 const rerunning = ref(false)
 async function rerun() {
@@ -170,11 +215,9 @@ async function rerun() {
   rerunning.value = true
   try {
     const newRun = await recommendations.createRun()
-    ui.push('New shortlist generated. Your previous results are still saved.', 'success')
     await router.push(`/shortlist/${newRun.run_id}`)
     // Router reuses this view when only the runId changes.
     resetFilters()
-    await Promise.all([runState.run(), explanationsState.run()])
   } catch (err) {
     if (isApiError(err) && err.status === 401) {
       await router.push({ path: '/login', query: { redirect: route.fullPath } })
@@ -205,32 +248,33 @@ async function rerun() {
         <span>Shortlist results</span>
       </div>
 
-      <div class="results-intro">
-        <div>
-          <span class="results-eyebrow"><span class="eyebrow-dot"></span> STEP 07 · YOUR UNIVERSITY MATCHES</span>
-          <h1 v-if="counts.all">Find your <span>right-fit university.</span></h1>
-          <h1 v-else>Your shortlist, <span>clearly explained.</span></h1>
-          <p v-if="counts.all">Explore program matches built around your profile and study preferences.</p>
-          <p v-else>Your recommendations are ready to review. See what happened and what you can do next.</p>
+      <section class="shortlist-hero" aria-labelledby="shortlist-heading">
+        <div class="results-intro">
+          <div>
+            <span class="results-eyebrow"><span aria-hidden="true">✦</span> SHORTLIST RESULTS</span>
+            <h1 id="shortlist-heading">Your university shortlist</h1>
+            <p v-if="counts.all">Compare programmes that match your study preferences.</p>
+            <p v-else>No programmes were shortlisted this time. Review your results to see what to change.</p>
+            <div v-if="run.matching_preferences?.degree_title || run.matching_preferences?.specialization" class="hero-preferences">
+              <span v-if="run.matching_preferences?.degree_title">{{ run.matching_preferences.degree_title }}</span>
+              <span v-if="run.matching_preferences?.specialization">{{ run.matching_preferences.specialization }}</span>
+            </div>
+          </div>
+          <div class="intro-actions">
+            <RouterLink to="/onboarding" class="action-muted">Edit profile</RouterLink>
+            <button class="action-primary" type="button" :disabled="rerunning" @click="rerun">
+              <span v-if="!rerunning" aria-hidden="true">↻</span> {{ rerunning ? 'Generating…' : 'New shortlist' }}
+            </button>
+          </div>
         </div>
-        <div class="intro-actions">
-          <RouterLink to="/onboarding" class="action-muted">Edit profile</RouterLink>
-          <button class="action-primary" type="button" :disabled="rerunning" @click="rerun">{{ rerunning ? 'Generating…' : '↻ New shortlist' }}</button>
+        <div class="results-summary" aria-label="Recommendation run summary">
+          <div class="summary-stat"><span class="summary-stat-icon green" aria-hidden="true">✓</span><div><strong>{{ counts.all.toLocaleString() }}</strong><span>{{ isDemoRun ? 'Matching demo programmes' : 'Shortlisted programmes' }}</span></div></div>
+          <div class="summary-stat"><span class="summary-stat-icon amber" aria-hidden="true">−</span><div><strong>{{ run.excluded_count.toLocaleString() }}</strong><span>Programmes excluded</span></div></div>
+          <div class="summary-stat"><span class="summary-stat-icon mint" aria-hidden="true">↗</span><div><strong>{{ (counts.all + run.excluded_count).toLocaleString() }}</strong><span>Programmes evaluated</span></div></div>
         </div>
-      </div>
+      </section>
 
-      <div class="results-summary" aria-label="Recommendation run summary">
-        <div class="summary-stat"><span class="summary-stat-icon green" aria-hidden="true">✓</span><div><strong>{{ counts.all }}</strong><span>Shortlisted programs</span></div></div>
-        <div class="summary-stat"><span class="summary-stat-icon amber" aria-hidden="true">!</span><div><strong>{{ run.excluded_count }}</strong><span>Programs excluded</span></div></div>
-        <div class="summary-stat"><span class="summary-stat-icon mint" aria-hidden="true">↗</span><div><strong>{{ counts.all + run.excluded_count }}</strong><span>Programs evaluated in this run</span></div></div>
-      </div>
-
-      <div class="results-notice">
-        <span class="notice-icon" aria-hidden="true">✦</span>
-        <p><strong>Evidence-first matching.</strong> These are program fit scores, <strong>not admission probabilities.</strong> Requirements and available evidence vary by university.</p>
-      </div>
-
-      <ShortlistDataWarnings :warnings="run.data_warnings" :demo="allItems.some((item) => String(item.program_name ?? '').includes('[FICTIONAL DEMO]'))" />
+      <ShortlistDataWarnings :warnings="run.data_warnings" :demo="isDemoRun || allItems.some((item) => item.is_demo_preview)" />
 
       <div class="results-layout">
         <aside v-if="counts.all" class="filter-panel" aria-label="Shortlist filters">
@@ -289,11 +333,12 @@ async function rerun() {
         <section class="results-main" aria-labelledby="results-list-heading">
           <div v-if="run?.matching_preferences?.degree_title" class="degree-match-context">
             <strong>Matching:</strong> {{ run.matching_preferences.degree_title }}
-            <span v-if="run.matching_preferences.specialization"> Â· {{ run.matching_preferences.specialization }}</span>
-            <small>Only programs with a matching degree award and specialization appear in this shortlist. No matches means none were verified in the current catalogue.</small>
+            <span v-if="run.matching_preferences.specialization"> · {{ run.matching_preferences.specialization }}</span>
+            <small v-if="isDemoRun">The demo catalogue is filtered using the preferences saved with this run.</small>
+            <small v-else>Only programs with a matching degree award and specialization appear in this shortlist. No matches means none were verified in the current catalogue.</small>
           </div>
           <div class="results-main-head">
-            <div><span class="results-label">PERSONALIZED MATCHES</span><h2 id="results-list-heading">{{ counts.all ? `${counts.all} ${counts.all === 1 ? 'program' : 'programs'} shortlisted for you` : 'What your results mean' }}</h2><p>Generated {{ formatDate(run.created_at) || 'recently' }} · {{ humanize(run.status) }}</p></div>
+            <div><span class="results-label">PERSONALIZED MATCHES</span><h2 id="results-list-heading">{{ counts.all ? `${counts.all.toLocaleString()} ${isDemoRun ? 'matching demo programmes' : counts.all === 1 ? 'program shortlisted for you' : 'programs shortlisted for you'}` : 'What your results mean' }}</h2><p>Generated {{ formatDate(run.created_at) || 'recently' }} · {{ humanize(run.status) }}</p></div>
             <RouterLink class="history-link" to="/shortlist">View history ↗</RouterLink>
           </div>
 
@@ -332,22 +377,34 @@ async function rerun() {
           </div>
 
           <div v-if="visibleItems.length" class="result-card-list">
-            <article v-for="item in paginatedItems" :key="item.program_id" class="result-card">
-              <div class="result-card-main">
-                <div class="uni-monogram" aria-hidden="true">{{ item.university.slice(0, 1).toUpperCase() }}</div>
-                <div class="result-card-info">
-                  <div class="result-title-row">
-                    <div>
-                      <h3><RouterLink :to="`/programs/${item.program_id}`">{{ item.university }}</RouterLink></h3>
-                      <p class="university-place"><span aria-hidden="true">⌖</span>{{ countryName(item.country_code) }} · {{ item.program_name }}</p>
-                    </div>
-                    <span class="tier-tag" :class="`tier-${item.tier}`">{{ item.tier === 'safer_fit' ? 'Safer-fit' : humanize(item.tier) }} match</span>
-                  </div>
-                  <div class="result-details">
-                    <p><span class="fact-dot"></span><strong>Eligibility:</strong> <StatusBadge :status="item.eligibility_status" /></p>
-                    <p v-for="reason in item.reason_codes.slice(0, 2)" :key="reason"><span class="fact-dot"></span>{{ humanize(reason) }}</p>
-                    <p v-if="!item.reason_codes.length"><span class="fact-dot"></span>Review the published program requirements</p>
-                  </div>
+             <article v-for="(item, index) in paginatedItems" :key="item.program_id" class="result-card" :class="{ 'result-card-demo': item.is_demo_preview }" :style="{ '--card-index': index }">
+               <div class="college-card-kicker">
+                 <span class="college-card-mark" aria-hidden="true">✦</span>
+                 <span>{{ item.is_demo_preview ? 'FICTIONAL UNIVERSITY PROFILE' : 'UNIVERSITY PROFILE' }}</span>
+                 <span class="college-card-country">{{ countryName(item.country_code) }}</span>
+               </div>
+               <div class="result-card-main">
+                 <div class="uni-monogram" aria-hidden="true">{{ item.university.slice(0, 1).toUpperCase() }}</div>
+                 <div class="result-card-info">
+                   <div class="result-title-row">
+                     <div>
+                       <h3><RouterLink :to="programDetailsPath(item)">{{ item.university }}</RouterLink></h3>
+                       <p class="university-place"><span aria-hidden="true">⌖</span>{{ countryName(item.country_code) }} <span class="place-separator" aria-hidden="true">·</span> {{ programLabel(item.program_name) }}</p>
+                       <p v-if="item.demo_department" class="demo-department">{{ item.demo_department }}</p>
+                     </div>
+                   </div>
+                   <div class="result-badges">
+                     <span v-if="item.is_demo_preview" class="demo-tag">Fictional demo · unverified</span>
+                     <span class="tier-tag" :class="`tier-${item.tier}`">{{ item.tier === 'safer_fit' ? 'Safer-fit' : humanize(item.tier) }} {{ item.is_demo_preview ? 'demo grouping' : 'match' }}</span>
+                   </div>
+                   <div class="result-details">
+                     <p><span class="fact-dot"></span><strong>Eligibility:</strong> <StatusBadge :status="item.eligibility_status" /></p>
+                     <template v-if="!item.is_demo_preview">
+                       <p v-for="reason in item.reason_codes.slice(0, 2)" :key="reason"><span class="fact-dot"></span>{{ humanize(reason) }}</p>
+                       <p v-if="!item.reason_codes.length"><span class="fact-dot"></span>Review the published program requirements</p>
+                     </template>
+                     <p v-else class="demo-context">Fit is illustrative; admission requirements are not verified.</p>
+                   </div>
                   <div v-if="item.concerns.length || item.missing_information.length" class="result-alerts">
                     <span v-for="concern in item.concerns.slice(0, 2)" :key="concern">⚑ {{ humanize(concern) }}</span>
                     <span v-for="missing in item.missing_information.slice(0, 2)" :key="missing">ⓘ Missing: {{ humanize(missing) }}</span>
@@ -355,29 +412,50 @@ async function rerun() {
                 </div>
               </div>
 
-              <div class="result-card-side">
-                <div class="fit-ring" :style="{ '--ring-progress': `${fitPercent(item.fit_score) ?? 0}%` }" :class="{ 'fit-unknown': item.fit_score === null }" :aria-label="item.fit_score === null ? 'Fit score unavailable' : `${fitPercent(item.fit_score)} percent fit score; not an admission probability`">
-                  <div><strong>{{ fitPercent(item.fit_score) === null ? '—' : `${fitPercent(item.fit_score)}%` }}</strong><small>FIT SCORE</small></div>
-                </div>
-                <RouterLink class="detail-button" :to="`/programs/${item.program_id}`">View details <span aria-hidden="true">→</span></RouterLink>
-              </div>
+               <div class="result-card-side">
+                 <div class="fit-gauge" role="group" aria-label="Profile fit, not an admission probability">
+                   <svg class="fit-gauge-ring" viewBox="0 0 108 108" fill="none" aria-hidden="true">
+                     <defs>
+                       <linearGradient :id="`fit-gradient-${item.id}`" x1="10" y1="18" x2="100" y2="88" gradientUnits="userSpaceOnUse">
+                         <stop stop-color="#126750"/>
+                         <stop offset="1" stop-color="#30ad86"/>
+                       </linearGradient>
+                     </defs>
+                     <circle cx="54" cy="54" r="52" class="fit-gauge-outline"/>
+                     <circle cx="54" cy="54" r="45" class="fit-gauge-track"/>
+                     <circle v-if="(fitPercent(item.fit_score) ?? 0) > 0" cx="54" cy="54" r="45"
+                       pathLength="100" stroke-dasharray="100 100" transform="rotate(-90 54 54)"
+                       :stroke="`url(#fit-gradient-${item.id})`"
+                       :style="{ '--fit-offset': 100 - (fitPercent(item.fit_score) ?? 0) }"
+                       class="fit-gauge-arc"/>
+                   </svg>
+                   <div class="fit-gauge-content">
+                     <strong v-if="item.fit_score !== null" class="fit-value">{{ fitPercent(item.fit_score) }}<small>%</small></strong>
+                     <span v-else class="fit-unavailable">Not scored</span>
+                     <span class="fit-label">{{ item.is_demo_preview ? 'Demo fit' : 'Profile fit' }}</span>
+                   </div>
+                 </div>
+                 <RouterLink class="detail-button" :to="programDetailsPath(item)">
+                   <span>View programme</span>
+                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5"/></svg>
+                 </RouterLink>
+               </div>
 
               <div class="result-card-footer">
-                <div class="card-actions"><SaveToggle :program-id="item.program_id" /><CompareToggle :program-id="item.program_id" :label="item.program_name" /><RouterLink :to="`/finance?program=${item.program_id}`" class="finance-link">Explore costs →</RouterLink></div>
-                <details v-if="explainItem(item)" class="evidence-details">
-                  <summary>Why this match? <span aria-hidden="true">⌄</span></summary>
-                  <div v-if="explainItem(item)?.score_breakdown?.length" class="evidence-table-wrap">
-                    <table><thead><tr><th>Factor</th><th>Weight</th><th>Score</th><th>Explanation</th></tr></thead><tbody>
-                      <tr v-for="entry in explainItem(item)?.score_breakdown" :key="entry.dimension"><td>{{ humanize(entry.dimension) }}</td><td>{{ formatNumber(entry.weight, 2) }}</td><td>{{ entry.score === null ? 'Unavailable' : formatNumber(entry.score, 2) }}</td><td>{{ entry.note ?? '—' }}</td></tr>
-                    </tbody></table>
-                  </div>
-                  <p v-if="explainItem(item)?.why?.hard_constraint_status" class="evidence-hard">Hard constraints: <strong>{{ humanize(explainItem(item)?.why?.hard_constraint_status) }}</strong></p>
-                  <div v-if="explainItem(item)?.why?.requirement_outcomes?.length" class="evidence-table-wrap">
-                    <table><thead><tr><th>Requirement</th><th>Expected</th><th>Your value</th><th>Status</th></tr></thead><tbody>
-                      <tr v-for="outcome in explainItem(item)?.why?.requirement_outcomes" :key="outcome.requirement_id"><td>{{ outcome.explanation ?? outcome.requirement_id.slice(0, 8) }}</td><td>{{ formatValue(outcome.expected) }}</td><td>{{ formatValue(outcome.applicant_value) }}</td><td>{{ humanize(outcome.status) }}</td></tr>
-                    </tbody></table>
-                  </div>
-                </details>
+                <div class="card-actions">
+                  <SaveToggle :program-id="item.program_id" />
+                  <CompareToggle :program-id="item.program_id" :label="item.program_name" />
+                </div>
+                <div class="card-actions card-actions-detail">
+                  <RouterLink :to="`/finance?program=${item.program_id}`" class="finance-link">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-5 4h2" stroke-linecap="round"/></svg>
+                    Explore costs
+                  </RouterLink>
+                  <button class="match-trigger" type="button" aria-haspopup="dialog" @click="openMatch(item)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.1 6.9L21 12l-6.9 2.1L12 21l-2.1-6.9L3 12l6.9-2.1L12 3Z"/></svg>
+                    Why this match?
+                  </button>
+                </div>
               </div>
             </article>
           </div>
@@ -425,7 +503,7 @@ async function rerun() {
                     <p v-else class="exclusion-context">No specific reason code is available for this program.</p>
                     <p v-if="item.concerns.length" class="exclusion-context"><strong>Concerns:</strong> {{ item.concerns.slice(0, 2).map(humanize).join(' · ') }}</p>
                     <p v-if="item.missing_information.length" class="exclusion-context"><strong>Missing information:</strong> {{ item.missing_information.slice(0, 2).map(humanize).join(' · ') }}</p>
-                    <RouterLink :to="`/programs/${item.program_id}`" class="excluded-detail">View program details <span aria-hidden="true">→</span></RouterLink>
+                    <RouterLink :to="programDetailsPath(item)" class="excluded-detail">View program details <span aria-hidden="true">→</span></RouterLink>
                   </div>
                 </article>
               </div>
@@ -447,9 +525,10 @@ async function rerun() {
             <div v-if="showExcluded" class="excluded-body">
               <p>These programs were excluded by mandatory constraints. The evidence may change when you update your profile.</p>
               <template v-if="excluded.length">
-                <div v-for="item in paginatedExcluded" :key="item.program_id" class="excluded-item"><RouterLink :to="`/programs/${item.program_id}`">{{ item.university }} — {{ item.program_name }}</RouterLink><span>{{ item.reason_codes.map(humanize).join(' · ') || 'Does not meet a mandatory requirement' }}</span></div>
+                <div v-for="item in paginatedExcluded" :key="item.program_id" class="excluded-item"><RouterLink :to="programDetailsPath(item)">{{ item.university }} — {{ item.program_name }}</RouterLink><span>{{ item.reason_codes.map(humanize).join(' · ') || 'Does not meet a mandatory requirement' }}</span></div>
               </template>
-              <p v-else>Details about excluded programs are currently unavailable.</p>
+               <p v-else-if="explanationsState.loading.value" role="status">Loading excluded programmes…</p>
+               <p v-else>Details about excluded programs are currently unavailable. <button type="button" class="exclusion-retry" @click="explanationsState.run()">Try again</button></p>
               <ShortlistPagination
                 v-if="excluded.length"
                 class="results-pager excluded-pager"
@@ -466,6 +545,38 @@ async function rerun() {
           <p class="results-footnote">Results are based on your saved profile and available evidence. Scores are for comparing fit, not predicting admission. Tuition, scholarships, and outcomes require source verification.</p>
         </section>
       </div>
+      <dialog ref="matchDialog" class="match-dialog" aria-labelledby="match-dialog-title" @close="selectedMatch = null">
+        <header class="match-dialog-header">
+          <div>
+            <p><span aria-hidden="true">✦</span> YOUR SHORTLIST</p>
+            <h2 id="match-dialog-title">Why this match?</h2>
+            <div v-if="selectedMatch" class="match-dialog-subtitle">
+              <strong>{{ programLabel(selectedMatch.program_name) }}</strong>
+              <span>{{ selectedMatch.university }}</span>
+            </div>
+          </div>
+          <button class="match-close" type="button" aria-label="Close match explanation" autofocus @click="matchDialog?.close()">×</button>
+        </header>
+        <div v-if="selectedMatch" class="match-dialog-body">
+          <p v-if="selectedMatch.is_demo_preview" class="match-disclaimer"><strong>Fictional example</strong><span>Not an actual university offer or admission decision.</span></p>
+          <p v-if="matchDetails?.loading" role="status">Loading explanation…</p>
+          <p v-else-if="!matchDetails?.entry">
+            Explanation unavailable. <button class="exclusion-retry" type="button" @click="loadExplanation(selectedMatch.program_id)">Try again</button>
+          </p>
+          <template v-else>
+            <FitBreakdown v-if="matchDetails.entry.score_breakdown?.length"
+              :factors="matchDetails.entry.score_breakdown"
+              :subject="run.matching_preferences?.specialization"
+              :country="countryName(selectedMatch.country_code)" :demo="selectedMatch.is_demo_preview" />
+            <p v-else>No preference comparison was saved for this programme.</p>
+            <div v-if="matchDetails.entry.why.requirement_outcomes.length" class="evidence-table-wrap">
+              <table><caption>Admission requirements</caption><thead><tr><th>Requirement</th><th>Expected</th><th>Your value</th><th>Status</th></tr></thead><tbody>
+                <tr v-for="outcome in matchDetails.entry.why.requirement_outcomes" :key="outcome.requirement_id"><td>{{ outcome.explanation ?? outcome.requirement_id.slice(0, 8) }}</td><td>{{ formatValue(outcome.expected) }}</td><td>{{ formatValue(outcome.applicant_value) }}</td><td>{{ humanize(outcome.status) }}</td></tr>
+              </tbody></table>
+            </div>
+          </template>
+        </div>
+      </dialog>
     </div>
   </AsyncState>
 </template>
@@ -474,24 +585,28 @@ async function rerun() {
 .degree-match-context { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; padding: 13px 16px; margin-bottom: 18px; border: 1px solid #cbe8d8; border-radius: 12px; background: #f0faf5; color: #155a43; font-size: .87rem; }
 .degree-match-context small { display: block; width: 100%; margin-top: 3px; color: #5d7c6d; font-size: .77rem; line-height: 1.5; }
 .results-page { --r-green: #0b805d; --r-ink: #1a3733; --r-muted: #738982; --r-line: #dce9e3; color: var(--r-ink); }
-.results-breadcrumb { display: flex; gap: 10px; align-items: center; color: #9cb0a6; font-size: .76rem; padding: 0 0 24px; }
-.results-breadcrumb a { color: #558674; }
+.results-breadcrumb { display: flex; gap: 10px; align-items: center; color: #5b786c; font-size: .78rem; padding: 0 0 17px; }
+.results-breadcrumb a { color: #236550; font-weight: 650; }
+.shortlist-hero { position: relative; isolation: isolate; overflow: hidden; padding: clamp(18px, 2.3vw, 34px); margin-bottom: 14px; border: 1px solid #205b4b; border-radius: 20px; background: linear-gradient(115deg, #103d33, #125847 70%, #18735b); box-shadow: 0 12px 30px #173f3017; }
+.shortlist-hero::before { content: ''; position: absolute; z-index: -1; pointer-events: none; inset: 0; background: repeating-radial-gradient(circle at 87% -30%, transparent 0 37px, #d2f8e512 38px 39px, transparent 40px 65px); }
 .results-intro { display: flex; justify-content: space-between; align-items: center; gap: 22px; margin-bottom: 25px; }
-.results-eyebrow { display: inline-flex; align-items: center; gap: 9px; font-size: .71rem; letter-spacing: .125em; font-weight: 850; color: #0b8661; }
-.eyebrow-dot { width: 8px; height: 8px; background: #19bd90; border-radius: 50%; box-shadow: 0 0 0 4px #e2f5eb; }
-.results-intro h1 { color: #173b34; font-size: clamp(1.65rem, 2.8vw, 2.5rem); letter-spacing: -.045em; font-weight: 840; margin: 10px 0 7px; }
-.results-intro h1 span { color: #087f5d; }
-.results-intro p { color: var(--r-muted); font-size: .91rem; margin: 0; }
-.intro-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+.results-eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: .71rem; letter-spacing: .12em; font-weight: 800; color: #b2ebd0; }
+.results-intro h1 { color: #fff; font-size: clamp(1.75rem, 3vw, 2.8rem); letter-spacing: -.04em; font-weight: 820; line-height: 1.15; margin: 8px 0; }
+.results-intro p { color: #d7eee4; font-size: .9rem; margin: 0; max-width: 46ch; }
+.hero-preferences { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.hero-preferences span { padding: 4px 9px; border: 1px solid #b0eacd59; border-radius: 6px; background: #d2f9e516; color: #effcf4; font-size: .74rem; font-weight: 650; }
+.intro-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.intro-actions > * { gap: 6px; }
+.intro-actions .action-primary { background: #d8f8e7; border-color: #d8f8e7; color: #124e3e; box-shadow: none; }
+.intro-actions .action-primary:hover:not(:disabled) { background: #f1fff7; }
+.intro-actions .action-muted { background: #ffffff12; border-color: #b0eacd70; color: #fff; }
+.intro-actions .action-muted:hover { background: #ffffff25; text-decoration: none; }
+.intro-actions > *:focus-visible { outline: 2px solid #f3fff8; outline-offset: 3px; }
 .action-muted, .action-primary { display: inline-flex; align-items: center; justify-content: center; border-radius: 11px; min-height: 43px; padding: 11px 17px; font-size: .83rem; font-family: inherit; font-weight: 780; cursor: pointer; text-decoration: none; white-space: nowrap; }
 .action-muted { background: white; color: #276c55; border: 1px solid #d8e7e0; }
 .action-primary { background: #0b815f; border: 1px solid #0b815f; color: #fff; box-shadow: 0 6px 14px #0a8a6028; }
 .action-primary:hover { background: #066c4c; text-decoration: none; }
 .action-primary:disabled { opacity: .6; cursor: wait; }
-.results-notice { display: flex; align-items: flex-start; gap: 12px; border: 1px solid #d6e9df; background: #eff9f4; border-radius: 12px; padding: 12px 17px; margin-bottom: 19px; }
-.results-notice p { margin: 0; font-size: .79rem; line-height: 1.55; color: #547a69; }
-.results-notice strong { color: #246148; }
-.notice-icon { background: #daf2e5; color: #0c8a61; width: 25px; height: 25px; border-radius: 7px; flex: none; display: grid; place-items: center; }
 .results-warning { margin-bottom: 18px; border-radius: 10px; background: #fff9ee; padding: 12px 16px; border: 1px solid #f3dcaa; color: #825d17; font-size: .81rem; }
 .results-warning summary { cursor: pointer; font-weight: 750; }
 .results-warning ul { margin: 9px 0 0; padding-left: 18px; }
@@ -560,25 +675,14 @@ async function rerun() {
 .result-alerts span { background: #fff7e9; color: #906d32; border-radius: 5px; padding: 3px 7px; font-size: .68rem; overflow-wrap: anywhere; }
 .result-alerts span:nth-child(even) { background: #f1f6fa; color: #688297; }
 .result-card-side { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; }
-.fit-ring { height: 93px; width: 93px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#17a773 var(--ring-progress), #e9f1ed 0); }
-.fit-ring.fit-unknown { background: #eaf0ec; }
-.fit-ring > div { display: flex; flex-direction: column; align-items: center; justify-content: center; background: white; border-radius: 50%; height: 74px; width: 74px; }
-.fit-ring strong { font-size: 1.37rem; line-height: 1.2; color: #1d674f; }
-.fit-ring small { color: #88a096; font-size: .53rem; font-weight: 820; letter-spacing: .04em; }
-.detail-button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 34px; width: 100%; padding: 7px; border: 1px solid #badac8; color: #0d805b; border-radius: 8px; font-size: .73rem; font-weight: 830; white-space: nowrap; }
-.detail-button:hover { background: #f2faf6; text-decoration: none; }
-.result-card-footer { grid-column: 1 / -1; border-top: 1px solid #eef3ef; padding-top: 12px; display: flex; flex-direction: column; gap: 11px; }
+.result-card-footer { grid-column: 1 / -1; border-top: 1px solid #eef3ef; padding-top: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
 .card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .card-actions :deep(.btn) { border-radius: 8px; padding: 6px 11px; font-size: .74rem; color: #39715a; border-color: #dceae1; background: #f8fcfa; }
-.finance-link { font-size: .73rem; font-weight: 760; color: #0d865f; margin-left: auto; }
-.evidence-details { padding: 5px 0 0; }
-.evidence-details summary { cursor: pointer; font-size: .73rem; font-weight: 810; color: #0b8560; }
-.evidence-details summary span { padding-left: 5px; }
 .evidence-table-wrap { max-width: 100%; overflow-x: auto; margin-top: 13px; }
+.evidence-table-wrap caption { text-align: left; color: #214b3a; font-weight: 700; margin-bottom: 6px; }
 .evidence-table-wrap table { border-collapse: collapse; width: 100%; min-width: 420px; text-align: left; color: #496858; font-size: .72rem; }
 .evidence-table-wrap th, .evidence-table-wrap td { padding: 8px 10px; border-bottom: 1px solid #e1ede6; vertical-align: top; }
 .evidence-table-wrap th { background: #f6faf7; font-weight: 800; }
-.evidence-hard { font-size: .74rem; margin: 10px 0; color: #617f70; }
 .results-empty { text-align: center; padding: 60px 22px; border: 1px dashed #d9e9df; border-radius: 12px; }
 .results-empty > span { font-size: 2rem; color: #0b906c; }
 .results-empty h3 { margin: 8px 0; font-size: 1.13rem; }
@@ -594,13 +698,13 @@ async function rerun() {
 .excluded-pager { margin-top: 14px; }
 /* Empty-run experience: meaningful results, without invented matches. */
 .results-summary { display:grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap:12px; margin: 0 0 17px; }
-.summary-stat { display:flex; gap:13px; align-items:center; padding:17px 19px; background:#fff; border:1px solid #dfebe5; border-radius:14px; box-shadow:0 8px 25px rgba(15,98,69,.035); min-width:0; }
-.summary-stat-icon { width:42px; height:42px; flex:none; display:grid; place-items:center; border-radius:12px; background:#e5f7ed; color:#0b805d; font-size:1.15rem; font-weight:850; }
-.summary-stat-icon.amber { background:#fff4e6; color:#b07b32; }
-.summary-stat-icon.mint { background:#eaf3f2; color:#457c70; }
+.summary-stat { display:flex; gap:12px; align-items:center; padding:13px 15px; background:#ffffff10; border:1px solid #c8f5df33; border-radius:12px; min-width:0; }
+.summary-stat-icon { width:36px; height:36px; flex:none; display:grid; place-items:center; border-radius:9px; background:#c7f2dc; color:#165940; font-size:1.05rem; font-weight:800; }
+.summary-stat-icon.amber { background:#f5e8d0; color:#674e22; }
+.summary-stat-icon.mint { background:#ccebe8; color:#235d53; }
 .summary-stat div { display:flex; flex-direction:column; gap:2px; min-width:0; }
-.summary-stat strong { font-size:1.43rem; font-weight:850; color:#173d32; letter-spacing:-.04em; line-height:1.14; }
-.summary-stat div span { font-size:.75rem; color:#798f84; font-weight:650; line-height:1.35; }
+.summary-stat strong { font-size:1.5rem; font-weight:800; color:#fff; font-variant-numeric:tabular-nums; letter-spacing:-.035em; line-height:1.12; }
+.summary-stat div span { font-size:.75rem; color:#dbefe6; font-weight:650; line-height:1.35; }
 .guide-panel { background:linear-gradient(158deg,#f0faf5 0%,#fff 70%); border:1px solid #d7e9de; border-radius:17px; padding:25px 21px; box-shadow:0 12px 35px rgba(31,101,71,.04); }
 .guide-head { display:flex; align-items:center; gap:9px; font-size:.67rem; color:#09865f; letter-spacing:.11em; font-weight:850; }
 .guide-mark { width:26px; height:26px; display:grid; place-items:center; border-radius:8px; background:#d7f2e4; font-size:1rem; }
@@ -660,9 +764,6 @@ async function rerun() {
   .result-card-main { gap: 10px; }
   .uni-monogram { width: 40px; height: 40px; flex-basis: 40px; font-size: 1.1rem; }
   .result-title-row h3 { font-size: .93rem; }
-  .fit-ring { width: 75px; height: 75px; }
-  .fit-ring > div { width: 60px; height: 60px; }
-  .fit-ring strong { font-size: 1.05rem; }
 }
 @media (max-width: 740px) {
   .results-breadcrumb { padding-bottom: 16px; }
@@ -681,9 +782,7 @@ async function rerun() {
   .results-tabs button { padding: 11px 9px 12px; font-size: .72rem; }
   .result-card { grid-template-columns: minmax(0,1fr); }
   .result-card-side { flex-direction: row; justify-content: space-between; border-top: 1px solid #eef3ef; padding-top: 11px; }
-  .result-card-side .detail-button { width: auto; min-width: 138px; }
   .university-place { overflow-wrap: anywhere; }
-  .finance-link { margin-left: 0; }
 }
 /* --------------------------------------------------------------------------
    Full-width shortlist, designed for the wider authenticated application shell.
@@ -693,18 +792,18 @@ async function rerun() {
 .results-breadcrumb { padding-bottom: 17px; }
 .results-intro { margin-bottom: 19px; }
 .results-intro h1 { font-size: clamp(1.75rem, 2.4vw, 2.4rem); }
-.results-summary { gap: 16px; margin-bottom: 18px; }
+.results-summary { gap: clamp(6px, 1vw, 14px); margin-bottom: 0; }
 .results-layout { grid-template-columns: 270px minmax(0, 1fr); gap: 22px; }
 .filter-panel { position: sticky; top: 94px; max-height: calc(100vh - 115px); overflow-y: auto; overscroll-behavior: contain; }
 .results-main { padding: clamp(19px, 1.7vw, 30px); }
 .results-main-head { align-items: center; }
 .results-tabs { margin-top: 20px; }
 .results-toolbar { margin-bottom: 17px; }
-.results-search { max-width: 490px; }
+ .results-search { max-width: 490px; }
 .result-card-list { gap: 16px; }
-.result-card {
-  grid-template-columns: minmax(0, 1fr) 106px;
-  grid-template-rows: 1fr auto;
+ .result-card {
+   grid-template-columns: minmax(0, 1fr) 106px;
+   grid-template-rows: auto auto;
   gap: 10px 13px;
   padding: 17px;
   border-radius: 13px;
@@ -716,10 +815,7 @@ async function rerun() {
 .result-title-row { gap: 9px; }
 .result-title-row h3 { font-size: clamp(.95rem, 1.1vw, 1.1rem); line-height: 1.35; }
 .result-card-side { gap: 9px; }
-.fit-ring { width: 84px; height: 84px; }
-.fit-ring > div { width: 67px; height: 67px; }
-.fit-ring strong { font-size: 1.16rem; }
-.result-card-footer { padding-top: 10px; gap: 8px; }
+ .result-card-footer { padding-top: 10px; gap: 8px; }
 .card-actions { gap: 7px; }
 .card-actions :deep(.btn) { min-height: 33px; }
 .results-pager { margin-top: 18px; }
@@ -744,15 +840,10 @@ async function rerun() {
   .guide-panel { max-width: none; }
   .result-card-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .result-card { grid-template-columns: minmax(0, 1fr) 86px; }
-  .fit-ring { width: 73px; height: 73px; }
-  .fit-ring > div { width: 59px; height: 59px; }
-  .fit-ring strong { font-size: 1.05rem; }
 }
 @media (max-width: 850px) {
   .result-card-list { grid-template-columns: minmax(0, 1fr); }
   .result-card { grid-template-columns: minmax(0, 1fr) 110px; }
-  .fit-ring { width: 84px; height: 84px; }
-  .fit-ring > div { width: 67px; height: 67px; }
 }
 @media (max-width: 610px) {
   .filter-panel { grid-template-columns: minmax(0, 1fr); }
@@ -762,7 +853,6 @@ async function rerun() {
   .result-card { grid-template-columns: minmax(0, 1fr); padding: 14px; gap: 12px; }
   .result-card-main { gap: 9px; }
   .result-card-side { flex-direction: row; justify-content: space-between; padding-top: 10px; border-top: 1px solid #edf2ee; }
-  .result-card-side .detail-button { max-width: 160px; min-width: 125px; }
   .result-card-footer { padding-top: 11px; }
   .result-title-row { align-items: flex-start; }
   .result-title-row h3 { font-size: .96rem; }
@@ -770,4 +860,86 @@ async function rerun() {
   .result-details p { font-size: .76rem; }
 }
 @media (prefers-reduced-motion: reduce) { .result-card, .action-primary { transition: none; } }
+
+/* Shortlist cards: readable hierarchy, honest demo labels, and no card stretching
+   when a neighbouring explanation is expanded. */
+.results-page .result-card-list { align-items: start; }
+.results-page .result-card { align-self: start; grid-template-columns: minmax(0, 1fr) 132px; grid-template-rows: auto auto auto; gap: 17px 20px; padding: 0 22px 20px; overflow: hidden; border-color: #d7e8df; border-radius: 17px; background: linear-gradient(180deg, #f8fcf9 0, #fff 90px); box-shadow: 0 5px 20px #183d2d0a; animation: college-card-enter .42s both; animation-delay: calc(var(--card-index) * 55ms); transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease; }
+.results-page .result-card:hover { transform: translateY(-4px); border-color: #90cfad; box-shadow: 0 15px 34px #183d2d18; }
+.results-page .college-card-kicker { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 -22px; padding: 12px 22px; border-bottom: 1px solid #e7f0e8; color: #237759; font-size: .67rem; font-weight: 800; letter-spacing: .08em; }
+.results-page .college-card-mark { font-size: .88rem; color: #14a677; }
+.results-page .college-card-country { margin-left: auto; color: #728d7c; font-weight: 650; letter-spacing: 0; white-space: nowrap; }
+.results-page .result-card-main { gap: 13px; }
+.results-page .uni-monogram { width: 48px; height: 48px; flex-basis: 48px; border: 1px solid #bfe3d1; border-radius: 13px; background: #e8f6ef; color: #087956; box-shadow: inset 0 1px #fff; }
+.results-page .result-title-row h3 { margin: 0 0 6px; font-size: clamp(1.02rem, 1.18vw, 1.19rem); line-height: 1.35; }
+.results-page .result-title-row h3 a { text-decoration: none; }
+.results-page .result-title-row h3 a:hover { color: #087f5a; text-decoration: underline; }
+.results-page .university-place { display: block; margin: 0; color: #617d70; line-height: 1.55; overflow-wrap: anywhere; }
+.results-page .university-place .place-separator { color: #b4c7ba; padding-inline: 3px; }
+.demo-department { margin: 4px 0 0; color: #246551; font-size: .77rem; font-weight: 650; }
+.results-page .result-badges { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin: 13px 0 12px; }
+.results-page .demo-tag { padding: 5px 9px; border: 1px solid #ecd7ad; border-radius: 6px; background: #fff8e9; color: #84602d; font-size: .69rem; font-weight: 760; }
+.results-page .tier-tag { padding: 5px 9px; font-size: .69rem; }
+.results-page .result-details { gap: 7px; }
+.results-page .result-details p { align-items: baseline; font-size: .77rem; line-height: 1.5; }
+.results-page .result-details .demo-context { color: #698175; }
+.results-page .result-alerts { margin-top: 10px; }
+.results-page .result-alerts span { padding: 5px 8px; border-radius: 6px; font-size: .7rem; }
+.results-page .result-card-side { align-self: start; justify-content: flex-start; align-items: stretch; gap: 8px; min-width: 0; }
+.fit-gauge { position: relative; display: grid; place-items: center; width: 104px; aspect-ratio: 1; align-self: center; border-radius: 50%; background: radial-gradient(circle at 45% 35%, #fff 37%, #f1f8f4 100%); color: #18563f; }
+.fit-gauge-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fit-gauge-outline { stroke: #deebe4; }
+.fit-gauge-track { stroke: #e1eee7; stroke-width: 7; }
+.fit-gauge-arc { stroke-width: 7; stroke-linecap: round; stroke-dashoffset: var(--fit-offset); animation: draw-fit-ring .85s cubic-bezier(.25, .75, .25, 1) both; animation-delay: min(calc(120ms + var(--card-index, 0) * 45ms), 350ms); }
+@keyframes draw-fit-ring { from { stroke-dashoffset: 100; opacity: 0; } 15% { opacity: 1; } to { stroke-dashoffset: var(--fit-offset); opacity: 1; } }
+.fit-gauge-content { display: grid; justify-items: center; gap: 3px; }
+.fit-label { color: #426f5c; font-size: .68rem; font-weight: 720; }
+.fit-value { line-height: 1; font-size: 1.65rem; font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.fit-value small { margin-inline-start: 2px; font-size: .7em; letter-spacing: normal; }
+.fit-unavailable { font-size: .73rem; font-weight: 700; }
+.detail-button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 37px; padding: 6px 8px; border: 1px solid #0e634a; border-radius: 9px; background: #126b51; color: #fff; text-align: center; font-size: .73rem; font-weight: 740; line-height: 1.25; }
+.detail-button svg { flex: none; }
+.detail-button:hover { background: #0b543e; text-decoration: none; }
+.detail-button:focus-visible { outline: 2px solid #148361; outline-offset: 2px; }
+.results-page .result-card-footer { padding-top: 13px; border-top-color: #e2eee7; }
+.results-page .card-actions :deep(.btn) { background: #fff; min-height: 36px; border-color: #d7e7dd; font-weight: 680; }
+.results-page .card-actions :deep(.btn[aria-pressed="true"]) { background: #eaf6ef; color: #185a42; border-color: #badcc9; }
+.results-page .card-actions :deep(.btn:hover:not(:disabled)) { background: #f0f7f3; border-color: #badcc9; }
+.card-actions-detail { margin-inline-start: auto; }
+.finance-link, .match-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 10px; border: 1px solid transparent; border-radius: 8px; font: inherit; font-size: .77rem; font-weight: 730; line-height: 1.3; color: #146048; cursor: pointer; }
+.finance-link svg, .match-trigger svg { width: 15px; height: 15px; flex: none; }
+.finance-link:hover { text-decoration: none; background: #f2f8f5; }
+.match-trigger { background: #e9f6ee; border-color: #c5e4d2; color: #155641; }
+.match-trigger:hover { background: #d9efe3; border-color: #add9c2; }
+.finance-link:focus-visible, .match-trigger:focus-visible { outline: 2px solid #148361; outline-offset: 2px; }
+@media (max-width: 520px) { .card-actions-detail { margin-inline-start: 0; } }
+.match-dialog { width: min(720px, calc(100% - 28px)); max-height: calc(100dvh - 28px); padding: 0; border: 1px solid #cedfd5; border-radius: 20px; color: #193d31; background: #fff; box-shadow: 0 24px 84px #142c2850; overscroll-behavior: contain; }
+.match-dialog::backdrop { background: #132d2775; }
+.match-dialog[open] { animation: match-appear .18s ease-out; }
+@keyframes match-appear { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.match-dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: clamp(16px, 4vw, 24px); background: linear-gradient(115deg, #133f32, #12634e); }
+.match-dialog-header p { margin: 0 0 5px; color: #b7ead3; font-size: .68rem; font-weight: 800; letter-spacing: .1em; }
+.match-dialog-header p span { margin-right: 3px; }
+.match-dialog-header h2 { margin: 0; color: #fff; font-size: clamp(1.3rem, 3vw, 1.8rem); letter-spacing: -.02em; }
+.match-dialog-subtitle { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 7px; color: #d5eee2; font-size: .83rem; }
+.match-dialog-subtitle strong { color: #f4fff8; }
+.match-close { flex: 0 0 40px; width: 40px; height: 40px; border: 1px solid #ffffff55; border-radius: 11px; background: #ffffff18; color: #fff; font-size: 1.32rem; line-height: 1; cursor: pointer; }
+.match-close:hover { background: #ffffff30; }
+.match-close:focus-visible { outline: 2px solid #daf9e8; outline-offset: 3px; }
+.match-dialog-body { padding: clamp(14px, 4vw, 22px); font-size: .86rem; }
+.match-disclaimer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; margin: 0 0 12px; padding: 8px 11px; border: 1px solid #f0e4c9; border-radius: 8px; background: #fdf8ed; color: #725421; font-size: .76rem; line-height: 1.45; }
+.results-page .results-search { height: 45px; min-height: 45px; background: #fff; border: 1px solid #d3e4d9; padding: 0 13px; }
+.results-page .results-search:focus-within { border-color: #0b9068; box-shadow: 0 0 0 3px #0b90681a; }
+.results-page .results-search input { height: 100%; padding: 0; margin: 0; border: 0 !important; border-radius: 0; box-shadow: none !important; background: transparent !important; outline: none; }
+@media (max-width: 610px) {
+  .results-page .result-card { grid-template-columns: minmax(0, 1fr); padding: 0 16px 16px; gap: 13px; }
+  .results-page .college-card-kicker { margin-inline: -16px; padding-inline: 16px; }
+  .results-page .college-card-country { display: none; }
+  .results-page .result-card-side { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .fit-gauge { width: 92px; }
+  .results-page .results-toolbar { align-items: stretch; flex-wrap: wrap; }
+  .results-page .results-search { max-width: none; flex-basis: 100%; }
+}
+@keyframes college-card-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .results-page .result-card, .match-dialog[open], .fit-gauge-arc { animation: none; transition: none; } }
 </style>

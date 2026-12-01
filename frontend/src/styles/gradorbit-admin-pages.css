@@ -1,0 +1,253 @@
+/* GradOrbit • additional admin-page visual system. No student styles or app APIs are changed. */
+.admin-workspace {
+  --go-surface: #ffffff;
+  --go-ink: #15382e;
+  --go-muted: #647d72;
+  --go-line: #dcece3;
+  --go-brand: #078767;
+  --go-soft: #f1faf5;
+  --go-shadow: 0 17px 42px rgba(11, 77, 54, 0.07);
+  --go-shadow-hover: 0 24px 52px rgba(11, 77, 54, 0.13);
+}
+
+/* Common screen shell & page introductions */
+.admin-workspace .grad-admin-upgraded {
+  min-width: 0;
+  gap: clamp(16px, 1.8vw, 24px);
+  isolation: isolate;
+}
+.admin-workspace .grad-admin-upgraded > .row-between:first-child,
+.admin-workspace .grad-admin-sources > .row-between:first-child,
+.admin-workspace .grad-admin-audit > div:first-child,
+.admin-workspace .grad-admin-institutions > .admin-review-header,
+.admin-workspace .grad-admin-fact > .row-between:first-child,
+.admin-workspace .grad-admin-source-detail > .row-between:first-child {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(115deg, #f9fffb 4%, #ecf9f1 48%, #e6f5ef 100%);
+  border: 1px solid #d9eee1;
+  border-radius: 25px;
+  box-shadow: var(--go-shadow);
+  padding: clamp(22px, 2.5vw, 32px);
+}
+.admin-workspace .grad-admin-upgraded > .row-between:first-child::before,
+.admin-workspace .grad-admin-audit > div:first-child::before,
+.admin-workspace .grad-admin-institutions > .admin-review-header::before {
+  content: '';
+  position: absolute;
+  width: 290px;
+  height: 290px;
+  right: -70px;
+  top: -144px;
+  border-radius: 50%;
+  pointer-events: none;
+  border: 1px solid rgba(17, 160, 110, 0.15);
+  box-shadow: 0 0 0 34px rgba(19, 173, 119, 0.045), 0 0 0 74px rgba(19, 173, 119, 0.025);
+  animation: go-admin-orbit 16s ease-in-out infinite alternate;
+}
+.admin-workspace .grad-admin-upgraded > .row-between:first-child > *,
+.admin-workspace .grad-admin-audit > div:first-child > *,
+.admin-workspace .grad-admin-institutions > .admin-review-header > * { position: relative; z-index: 1; }
+.admin-workspace .grad-admin-upgraded h1 { color: var(--go-ink); letter-spacing: -.045em; line-height: 1.12; }
+.admin-workspace .grad-admin-upgraded h2 { color: var(--go-ink); letter-spacing: -.032em; }
+.admin-workspace .grad-admin-upgraded .muted { color: var(--go-muted); }
+.admin-workspace .grad-admin-upgraded :is(.mono,.json-block) { overflow-wrap: anywhere; }
+.admin-workspace .grad-admin-upgraded :is(.field, .card, .table-wrap, details) { min-width: 0; }
+
+/* Better input and filter treatments */
+.admin-workspace .grad-admin-upgraded :is(input, textarea, select) {
+  border-color: #cfe4d7;
+  border-radius: 12px;
+  background: #fff;
+  transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+}
+.admin-workspace .grad-admin-upgraded :is(input, textarea, select):focus-visible {
+  outline: 2px solid rgba(11, 142, 96, .18);
+  outline-offset: 1px;
+  border-color: #1bb58a;
+  box-shadow: 0 0 0 4px rgba(19, 166, 119, .1);
+}
+.admin-workspace .grad-admin-upgraded .field label { font-weight: 750; color: #2b5945; }
+.admin-workspace .grad-admin-upgraded > section.card,
+.admin-workspace .grad-admin-upgraded .grid-2 > section.card,
+.admin-workspace .grad-admin-upgraded .stack > section.card {
+  border: 1px solid var(--go-line);
+  background: var(--go-surface);
+  box-shadow: var(--go-shadow);
+  border-radius: 22px;
+}
+.admin-workspace .grad-admin-upgraded .btn { border-radius: 11px; transition: transform .22s ease, box-shadow .22s ease, background .22s ease; }
+.admin-workspace .grad-admin-upgraded .btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(15, 87, 62, .13); }
+.admin-workspace .grad-admin-upgraded .btn:focus-visible,
+.admin-workspace .grad-admin-upgraded a:focus-visible { outline: 3px solid rgba(0, 167, 111, .24); outline-offset: 3px; }
+
+/* Polished evidence sections, source details and publication information */
+.admin-workspace .grad-admin-upgraded :is(.card.card-flat, .admin-institution-item, .admin-review-university-row) {
+  border: 1px solid #dbece2;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fff, #fbfefc);
+  box-shadow: 0 9px 26px rgba(10, 61, 42, .05);
+  transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease;
+}
+.admin-workspace .grad-admin-upgraded :is(a.card.card-flat, a.admin-institution-item, a.admin-review-university-row):hover {
+  transform: translateY(-4px);
+  border-color: #9acfb5;
+  box-shadow: var(--go-shadow-hover);
+  text-decoration: none;
+}
+.admin-workspace .grad-admin-upgraded details {
+  border-radius: 15px;
+  border: 1px solid #dfede5;
+  padding: 13px 16px;
+  background: linear-gradient(155deg, #fff, #f9fdfa);
+}
+.admin-workspace .grad-admin-upgraded details[open] { border-color: #b7dac7; }
+.admin-workspace .grad-admin-upgraded details > summary { cursor: pointer; color: #165c48; font-weight: 780; }
+.admin-workspace .grad-admin-upgraded details > summary:hover { color: #0e9870; }
+.admin-workspace .grad-admin-upgraded :is(.timeline, .kv, .stack-sm) { overflow-wrap: anywhere; }
+.admin-workspace .grad-admin-upgraded .json-block {
+  border-radius: 14px;
+  border: 1px solid #deeee5;
+  background: #f3faf6;
+  max-width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: .79rem;
+  line-height: 1.68;
+}
+.admin-workspace .grad-admin-upgraded :is(.banner, .error-summary) { border-radius: 14px; }
+.admin-workspace .grad-admin-upgraded .badge { border-radius: 100px; font-weight: 750; }
+
+/* Audit and sources become legible, non-overlapping operation tables */
+.admin-workspace .grad-admin-audit .grid,
+.admin-workspace .grad-admin-sources .grid {
+  gap: 16px;
+}
+.admin-workspace .grad-admin-upgraded .table-wrap {
+  border: 1px solid #e0ece5;
+  border-radius: 20px;
+  overflow-x: auto;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(8, 72, 47, .04);
+}
+.admin-workspace .grad-admin-upgraded table.data {
+  width: 100%;
+  min-width: 850px;
+  border-spacing: 0;
+  border-collapse: separate;
+  table-layout: auto;
+}
+.admin-workspace .grad-admin-upgraded table.data th {
+  position: relative;
+  color: #41745a;
+  background: #eff9f3;
+  font-size: .71rem;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+  padding: 15px 17px;
+  border-bottom: 1px solid #d5e8dc;
+  white-space: normal;
+}
+.admin-workspace .grad-admin-upgraded table.data td {
+  padding: 17px;
+  line-height: 1.64;
+  vertical-align: middle;
+  border-bottom: 1px solid #edf3ee;
+  max-width: 400px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.admin-workspace .grad-admin-upgraded table.data tbody tr { transition: background .18s ease; }
+.admin-workspace .grad-admin-upgraded table.data tbody tr:hover { background: #f5fbf7; }
+.admin-workspace .grad-admin-upgraded table.data tbody tr:last-child td { border-bottom: 0; }
+.admin-workspace .grad-admin-upgraded table.data td .mono,
+.admin-workspace .grad-admin-upgraded table.data td.mono { font-size: .75rem; }
+.admin-workspace .grad-admin-upgraded table.data td .row { flex-wrap: wrap; }
+.admin-workspace .grad-admin-upgraded .table-wrap .json-block { max-height: 360px; overflow: auto; }
+.admin-workspace .grad-admin-sources table.data th:first-child,
+.admin-workspace .grad-admin-sources table.data td:first-child { min-width: 225px; }
+.admin-workspace .grad-admin-audit table.data th:nth-child(5),
+.admin-workspace .grad-admin-audit table.data td:nth-child(5) { min-width: 230px; max-width: 360px; }
+
+/* Institution stage cards and summary surfaces */
+.admin-workspace .grad-admin-institutions .admin-review-stages { gap: 16px; }
+.admin-workspace .grad-admin-institutions .admin-review-stage {
+  border-radius: 20px;
+  background: linear-gradient(160deg, #fff, #f9fdfb);
+  box-shadow: var(--go-shadow);
+  transition: transform .28s ease, box-shadow .28s ease, border-color .28s ease;
+}
+.admin-workspace .grad-admin-institutions .admin-review-stage:hover { transform: translateY(-6px); box-shadow: var(--go-shadow-hover); }
+.admin-workspace .grad-admin-institutions .admin-review-stage.is-selected { border-color: #23ae85; box-shadow: 0 0 0 3px rgba(17, 162, 110, .08), var(--go-shadow); }
+.admin-workspace .grad-admin-institutions .admin-review-filter-panel,
+.admin-workspace .grad-admin-audit > section.card,
+.admin-workspace .grad-admin-sources > section.card {
+  border-radius: 20px;
+  border: 1px solid var(--go-line);
+  background: rgba(255, 255, 255, .96);
+  box-shadow: var(--go-shadow);
+}
+.admin-workspace .grad-admin-institutions .admin-review-filter-panel { padding: 20px; }
+
+/* Lively but restrained dashboard improvements */
+.admin-workspace .grad-admin-home .admin-welcome-banner {
+  border-radius: 25px;
+  box-shadow: 0 25px 64px rgba(8, 85, 58, .17);
+  isolation: isolate;
+}
+.admin-workspace .grad-admin-home .admin-metric-card,
+.admin-workspace .grad-admin-home .admin-operation-tile {
+  transition: transform .3s cubic-bezier(.2,.8,.2,1), box-shadow .3s ease, border-color .3s ease;
+}
+.admin-workspace .grad-admin-home .admin-metric-card:hover,
+.admin-workspace .grad-admin-home .admin-operation-tile:hover { transform: translateY(-7px); box-shadow: var(--go-shadow-hover); }
+.admin-workspace .grad-admin-home .admin-panel { border-radius: 22px; }
+.admin-workspace .grad-admin-home .admin-list-row:hover { background: #effaf3; }
+
+/* The detail panels remain sticky on desktop and become fully stacked on smaller screens */
+.admin-workspace .grad-admin-fact > .grid-2,
+.admin-workspace .grad-admin-source-detail > .grid-2 { align-items: start; }
+.admin-workspace .grad-admin-fact > .grid-2 > .stack > .card,
+.admin-workspace .grad-admin-source-detail > .grid-2 > .stack > .card { border-radius: 20px; }
+.admin-workspace .grad-admin-source-detail .kv dt { font-weight: 770; color: #456c59; }
+.admin-workspace .grad-admin-source-detail .kv dd { color: #1c392c; overflow-wrap: anywhere; }
+.admin-workspace .grad-admin-fact > .grid-2 > section.card {
+  border-color: #bfe0cd;
+  box-shadow: 0 19px 44px rgba(9, 76, 48, .1);
+}
+
+/* Gentle floating highlights (not animated forms or controls). */
+.admin-workspace .grad-admin-audit > div:first-child,
+.admin-workspace .grad-admin-sources > .row-between:first-child,
+.admin-workspace .grad-admin-institutions > .admin-review-header {
+  animation: go-admin-rise .7s cubic-bezier(.18,.85,.22,1) both;
+}
+.admin-workspace .grad-admin-upgraded .card.card-flat:hover { will-change: transform; }
+
+@keyframes go-admin-orbit {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-18px, 20px, 0) scale(1.06); }
+}
+@keyframes go-admin-rise {
+  from { opacity: .1; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 1100px) {
+  .admin-workspace .grad-admin-upgraded .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .admin-workspace .grad-admin-fact > .grid-2 > section.card { position: static !important; }
+}
+@media (max-width: 740px) {
+  .admin-workspace .grad-admin-upgraded > .row-between:first-child { flex-direction: column; align-items: flex-start; }
+  .admin-workspace .grad-admin-upgraded > .row-between:first-child::before { right: -190px; }
+  .admin-workspace .grad-admin-institutions .admin-review-stages { grid-template-columns: minmax(0,1fr); }
+  .admin-workspace .grad-admin-upgraded table.data { min-width: 720px; }
+  .admin-workspace .grad-admin-upgraded table.data th,
+  .admin-workspace .grad-admin-upgraded table.data td { padding: 12px 13px; }
+  .admin-workspace .grad-admin-upgraded .card { border-radius: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-workspace .grad-admin-upgraded *,
+  .admin-workspace .grad-admin-upgraded *::before,
+  .admin-workspace .grad-admin-upgraded *::after { animation: none !important; transition: none !important; }
+}

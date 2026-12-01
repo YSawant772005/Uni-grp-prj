@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-uni_shortlist}
       POSTGRES_USER: ${POSTGRES_USER:-uni_shortlist}
@@ -17,11 +18,13 @@ services:
 
   api:
     build: ./backend
+    restart: unless-stopped
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-uni_shortlist}:${POSTGRES_PASSWORD:-change_me_local_only}@db:5432/${POSTGRES_DB:-uni_shortlist}
-    # migrate, seed (idempotent), then serve
-    command: sh -c "alembic upgrade head && python -m app.db.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    # Safety: do not mutate the database automatically on every API startup.
+    # Apply migrations explicitly after backing up: docker compose run --rm api alembic upgrade head
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     ports:
       - "8000:8000"
     depends_on:
@@ -32,6 +35,7 @@ services:
     build:
       context: ./frontend
       target: dev
+    restart: unless-stopped
     environment:
       VITE_API_BASE: /api/v1
       VITE_PROXY_TARGET: http://api:8000
@@ -44,6 +48,7 @@ services:
     build:
       context: ./frontend
       target: prod
+    restart: unless-stopped
     # host port overridable via WEB_PORT (some machines reserve 8080)
     ports:
       - "${WEB_PORT:-8080}:80"

@@ -1,35 +1,34 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { catalog } from '../../services/api/catalog'
 import { useAsync } from '../../composables/useAsync'
 import { useDebouncedValue } from '../../composables/useDebouncedValue'
 import AsyncState from '../../components/AsyncState.vue'
-import PaginationBar from '../../components/PaginationBar.vue'
+import ShortlistPagination from '../../components/ShortlistPagination.vue'
 import ProgramCard from '../../components/ProgramCard.vue'
+import SearchableFilter from '../../components/SearchableFilter.vue'
+import '../../styles/discover-search-polish.css'
+import WorkspaceHero from '../../components/WorkspaceHero.vue'
+import type { ProgramSummary } from '../../types/api'
 
 /** Program search with debounced query, shareable filter state and server pagination. */
 
 const route = useRoute()
 const router = useRouter()
 
-// Field options mirror the seeded catalogue (backend/app/db/seed.py FIELDS).
-const FIELD_OPTIONS: [string, string][] = [
-  ['computer_science', 'Computer Science'],
-  ['artificial_intelligence', 'Artificial Intelligence'],
-  ['data_science', 'Data Science'],
-  ['business_analytics', 'Business Analytics'],
-  ['robotics', 'Robotics'],
-  ['mechanical_engineering', 'Mechanical Engineering'],
-  ['finance', 'Finance'],
-]
 const SORT_OPTIONS = [
   ['name', 'Name'],
   ['deadline', 'Application deadline'],
   ['tuition', 'Tuition'],
   ['country', 'Country'],
 ]
-const PAGE_SIZE = 12
+const PAGE_SIZES = [12, 24, 48]
+const requestedSize = Number(route.query.page_size)
+const pageSize = ref(PAGE_SIZES.includes(requestedSize) ? requestedSize : PAGE_SIZES[0])
+const infiniteScroll = ref(route.query.scroll === '1')
+const profilePreview = reactive({ enabled: false })
+const includeDemo = reactive({ enabled: route.query.demo !== '0' })
 
 // ------------------------------------------------------- shareable filter state
 
@@ -45,17 +44,34 @@ const filters = reactive({
     | 'tuition'
     | 'country',
   order: (typeof route.query.order === 'string' ? route.query.order : 'asc') as 'asc' | 'desc',
-  page: Number(route.query.page) || 1,
+  page: !infiniteScroll.value && typeof route.query.page === 'string' && /^[1-9]\d{0,8}$/.test(route.query.page)
+    ? Number(route.query.page) : 1,
 })
 
 const debouncedQuery = useDebouncedValue(computed(() => filters.q), 350)
 
 const countriesState = useAsync(() => catalog.countries(), { immediate: true })
-const countryOptions = computed(() => countriesState.data.value?.items ?? [])
+const countryOptions = computed(() =>
+  (countriesState.data.value?.items ?? []).map((country) => ({
+    value: country.code,
+    label: country.name,
+  })),
+)
 
-const results = useAsync(
-  () =>
-    catalog.programs({
+// All active fields are loaded from the database; never truncate to popular categories.
+const fieldsState = useAsync(() => catalog.fields(), { immediate: true })
+const fieldOptions = computed(() =>
+  (fieldsState.data.value?.items ?? []).map((field) => ({
+    value: field.key,
+    label: field.display_name,
+  })),
+)
+
+function fetchPage(page: number) {
+  return profilePreview.enabled
+    ? catalog.profilePreview({ page, page_size: pageSize.value })
+    : catalog.programs({
+      include_demo: includeDemo.enabled || undefined,
       q: debouncedQuery.value.trim() || undefined,
       country: filters.country || undefined,
       field: filters.field || undefined,
@@ -63,11 +79,27 @@ const results = useAsync(
       language: filters.language || undefined,
       sort: filters.sort,
       order: filters.order,
-      page: filters.page,
-      page_size: PAGE_SIZE,
-    }),
-  { immediate: true },
-)
+      page,
+      page_size: pageSize.value,
+    })
+}
+const results = useAsync(() => fetchPage(filters.page), { immediate: true })
+const extraItems = ref<ProgramSummary[]>([])
+const appendedPage = ref(1)
+const loadingMore = ref(false)
+const moreError = ref(false)
+const loadSentinel = ref<HTMLElement | null>(null)
+let queryRevision = 0
+const displayedItems = computed(() => [
+  ...(results.data.value?.items ?? []),
+  ...(infiniteScroll.value ? extraItems.value : []),
+])
+const hasMore = computed(() => appendedPage.value < (results.data.value?.total_pages ?? 0))
+const searchKey = computed(() => JSON.stringify([
+  profilePreview.enabled, includeDemo.enabled, debouncedQuery.value.trim(), filters.country,
+  filters.field, filters.degree_level, filters.language, filters.sort, filters.order,
+  pageSize.value, infiniteScroll.value,
+]))
 
 const hasFilters = computed(
   () => Boolean(filters.q || filters.country || filters.field || filters.degree_level || filters.language),
@@ -77,29 +109,66 @@ const hasFilters = computed(
 function syncUrl() {
   void router.replace({
     query: {
-      q: filters.q || undefined,
+      q: debouncedQuery.value.trim() || undefined,
       country: filters.country || undefined,
       field: filters.field || undefined,
       degree_level: filters.degree_level || undefined,
       language: filters.language || undefined,
       sort: filters.sort !== 'name' ? filters.sort : undefined,
       order: filters.order !== 'asc' ? filters.order : undefined,
+      demo: includeDemo.enabled ? undefined : '0',
+      scroll: infiniteScroll.value ? '1' : undefined,
+      page_size: pageSize.value !== PAGE_SIZES[0] ? String(pageSize.value) : undefined,
       page: filters.page > 1 ? String(filters.page) : undefined,
     },
   })
 }
 
-watch(
-  [() => filters.country, () => filters.field, () => filters.degree_level, () => filters.language, () => filters.sort, () => filters.order],
-  () => {
-    filters.page = 1
-  },
-)
-
-watch([debouncedQuery, () => filters.country, () => filters.field, () => filters.degree_level, () => filters.language, () => filters.sort, () => filters.order, () => filters.page], () => {
+watch(searchKey, () => { filters.page = 1 })
+watch([searchKey, () => filters.page], () => {
+  queryRevision++
+  extraItems.value = []
+  appendedPage.value = 1
+  loadingMore.value = false
+  moreError.value = false
   syncUrl()
   void results.run()
 })
+watch(results.data, (data) => {
+  if (data && filters.page > Math.max(1, data.total_pages)) {
+    filters.page = Math.max(1, data.total_pages)
+  }
+})
+
+async function loadMore() {
+  if (!infiniteScroll.value || results.loading.value || loadingMore.value || !hasMore.value) return
+  const revision = queryRevision
+  loadingMore.value = true
+  moreError.value = false
+  try {
+    const next = await fetchPage(appendedPage.value + 1)
+    if (revision !== queryRevision) return
+    const existing = new Set(displayedItems.value.map((item) => item.id))
+    extraItems.value.push(...next.items.filter((item) => !existing.has(item.id)))
+    appendedPage.value = next.page
+    if (results.data.value) {
+      results.data.value = { ...results.data.value, total_items: next.total_items, total_pages: next.total_pages }
+    }
+  } catch {
+    if (revision === queryRevision) moreError.value = true
+  } finally {
+    if (revision === queryRevision) loadingMore.value = false
+  }
+}
+
+watch([loadSentinel, loadingMore, moreError, hasMore], ([sentinel, pending, failed, more], _, onCleanup) => {
+  if (!sentinel || pending || failed || !more || typeof IntersectionObserver === 'undefined') return
+  const observer = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) void loadMore()
+  }, { rootMargin: '160px' })
+  observer.observe(sentinel)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
 
 function clearFilters() {
   filters.q = ''
@@ -112,7 +181,6 @@ function clearFilters() {
 
 function setPage(page: number) {
   filters.page = page
-  void results.run()
   window.scrollTo({ top: 0 })
 }
 
@@ -126,17 +194,22 @@ const searchInput = computed({
 </script>
 
 <template>
-  <div class="stack">
-    <div>
-      <h1>Discover programs</h1>
-      <p class="muted small" style="margin: 0">
-        Search the catalogue, filter and sort. Eligibility is never claimed from catalogue data
-        alone - run a shortlist after building your profile to see requirement-level checks.
-      </p>
-    </div>
+  <div class="stack discover-page">
+    <WorkspaceHero compact eyebrow="Explore worldwide" title="Discover programmes"
+      description="Search by university, subject or destination. Use your shortlist to check how programmes match your profile." />
 
-    <section class="card" aria-label="Search and filters">
-      <div class="field" style="margin-bottom: 10px">
+    <section class="card discover-filters" aria-label="Search and filters">
+      <div class="discover-filter-intro">
+        <div class="discover-filter-intro-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 6-10 5 7 3-4 4 7"/><path d="M3 20h18"/><circle cx="18" cy="5" r="2"/></svg>
+        </div>
+        <div>
+          <h2>Find your programme</h2>
+          <p>Search universities, countries and fields of study in one place.</p>
+        </div>
+        <span class="discover-filter-tag">GLOBAL CATALOGUE</span>
+      </div>
+      <div class="field discover-keyword">
         <label for="discover-q">Search</label>
         <input
           id="discover-q"
@@ -146,31 +219,41 @@ const searchInput = computed({
           autocomplete="off"
         />
       </div>
-      <div class="grid">
+      <div class="grid discover-filter-grid">
         <div class="field" style="margin-bottom: 0">
           <label for="filter-country">Country</label>
-          <select id="filter-country" v-model="filters.country">
-            <option value="">Any country</option>
-            <option v-for="country in countryOptions" :key="country.code" :value="country.code">
-              {{ country.name }}
-            </option>
-          </select>
+          <SearchableFilter
+            id="filter-country"
+            v-model="filters.country"
+            :options="countryOptions"
+            :loading="countriesState.loading.value"
+            :has-error="Boolean(countriesState.error.value)"
+            any-label="Any country"
+            search-placeholder="Search countries by name or code…"
+            empty-message="No countries match your search."
+            @retry="countriesState.run"
+          />
         </div>
         <div class="field" style="margin-bottom: 0">
-          <label for="filter-field">Field</label>
-          <select id="filter-field" v-model="filters.field">
-            <option value="">Any field</option>
-            <option v-for="[value, label] in FIELD_OPTIONS" :key="value" :value="value">{{ label }}</option>
-          </select>
+          <label for="filter-field">Field of study</label>
+          <SearchableFilter
+            id="filter-field"
+            v-model="filters.field"
+            :options="fieldOptions"
+            :loading="fieldsState.loading.value"
+            :has-error="Boolean(fieldsState.error.value)"
+            any-label="Any field"
+            search-placeholder="Search all fields of study…"
+            empty-message="No fields match your search."
+            @retry="fieldsState.run"
+          />
         </div>
         <div class="field" style="margin-bottom: 0">
           <label for="filter-degree">Degree level</label>
           <select id="filter-degree" v-model="filters.degree_level">
-            <option value="">Any level</option>
+            <option value="">All postgraduate degrees</option>
             <option value="masters">Master's</option>
             <option value="phd">PhD</option>
-            <option value="diploma">Diploma</option>
-            <option value="certificate">Certificate</option>
           </select>
         </div>
         <div class="field" style="margin-bottom: 0">
@@ -184,7 +267,7 @@ const searchInput = computed({
           </select>
         </div>
       </div>
-      <div class="row-between" style="margin-top: 12px">
+      <div class="row-between discover-toolbar">
         <div class="row">
           <label for="filter-sort" class="small">Sort by</label>
           <select id="filter-sort" v-model="filters.sort" style="width: auto">
@@ -196,6 +279,20 @@ const searchInput = computed({
           </select>
         </div>
         <button v-if="hasFilters" class="btn btn-sm" type="button" @click="clearFilters">Clear filters</button>
+      </div>
+      <div class="catalogue-options" role="group" aria-label="Catalogue options">
+        <label class="catalogue-option">
+          <input v-model="includeDemo.enabled" type="checkbox" />
+          <span><strong>Include fictional demo programmes</strong><small>56,000 fictional universities. Listings are labelled and unverified.</small></span>
+        </label>
+        <label class="catalogue-option">
+          <input v-model="profilePreview.enabled" type="checkbox" />
+          <span><strong>Preview matches for my profile</strong><small>Unverified suggestions based on your preferences.</small></span>
+        </label>
+        <label class="catalogue-option">
+          <input v-model="infiniteScroll" type="checkbox" />
+          <span><strong>Infinite scroll</strong><small>Automatically load more programmes as you scroll. Turn off to use numbered pages.</small></span>
+        </label>
       </div>
     </section>
 
@@ -212,20 +309,34 @@ const searchInput = computed({
       </template>
 
       <div v-if="results.data.value" class="stack">
-        <p class="small muted" style="margin: 0" aria-live="polite">
-          {{ results.data.value.total_items }} programs · sorted by
-          {{ SORT_OPTIONS.find(([v]) => v === filters.sort)?.[1] }} ({{ filters.order }})
-        </p>
-        <div class="grid">
-          <ProgramCard v-for="program in results.data.value.items" :key="program.id" :program="program" />
+        <p v-if="profilePreview.enabled" class="small" role="status">{{ (results.data.value as Awaited<ReturnType<typeof catalog.profilePreview>>).profile_match?.availability_note || `Profile matched candidates · ${results.data.value.total_items} preview listings. They are unverified and are not published recommendations.` }}</p>
+        <div v-else class="discover-results-summary" aria-live="polite">
+          <strong>{{ results.data.value.total_items.toLocaleString() }} programmes</strong>
+          <span v-if="includeDemo.enabled && !filters.field">One subject per demo university. Choose a field to browse that subject.</span>
+          <span v-if="includeDemo.enabled" class="discover-demo-label">Includes fictional listings</span>
         </div>
-        <PaginationBar
+        <div class="grid discover-results-grid">
+          <ProgramCard v-for="program in displayedItems" :key="program.id" :program="program" :preview="profilePreview.enabled" />
+        </div>
+        <ShortlistPagination
+          v-if="!infiniteScroll"
           :page="results.data.value.page"
           :page-size="results.data.value.page_size"
           :total-items="results.data.value.total_items"
-          :total-pages="results.data.value.total_pages"
+          :page-sizes="PAGE_SIZES"
+          label="Programmes"
           @update:page="setPage"
+          @update:page-size="pageSize = $event"
         />
+        <div v-else class="scroll-controls">
+          <p role="status">{{ displayedItems.length.toLocaleString() }} of {{ results.data.value.total_items.toLocaleString() }} programmes loaded</p>
+          <p v-if="moreError" role="alert">Couldn’t load more programmes. Your current results are still here.</p>
+          <button v-if="hasMore" class="btn btn-sm" type="button" :disabled="loadingMore" @click="loadMore">
+            {{ loadingMore ? 'Loading…' : moreError ? 'Try again' : 'Load more programmes' }}
+          </button>
+          <span v-else class="small muted">You’ve reached the end of the results.</span>
+          <div v-if="hasMore" ref="loadSentinel" class="scroll-sentinel" aria-hidden="true"></div>
+        </div>
       </div>
     </AsyncState>
 
@@ -236,3 +347,20 @@ const searchInput = computed({
     </p>
   </div>
 </template>
+
+<style scoped>
+.catalogue-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 10px; margin-top: 16px; }
+.catalogue-option { display: flex; align-items: flex-start; gap: 9px; padding: 11px 13px; border: 1px solid #dfebe3; border-radius: 10px; background: #f9fcfa; color: #244d3e; cursor: pointer; }
+.catalogue-option:has(input:checked) { background: #edf8f1; border-color: #bcdcc9; }
+.catalogue-option input { flex: 0 0 16px; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #18765a; }
+.catalogue-option strong, .catalogue-option small { display: block; }
+.catalogue-option strong { font-size: .83rem; }
+.catalogue-option small { margin-top: 3px; color: #4d6d5f; font-size: .75rem; line-height: 1.4; }
+.discover-results-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; color: #4c6f61; font-size: .79rem; }
+.discover-results-summary strong { color: #204b3b; font-size: .97rem; }
+.discover-demo-label { padding: 3px 7px; border-radius: 6px; background: #fff6e5; color: #755421; font-size: .73rem; font-weight: 690; }
+.discover-results-grid:has(.programme-amenities[open]) { align-items: start; }
+.scroll-controls { display: grid; justify-items: center; gap: 8px; padding: 12px 16px 4px; color: #416456; font-size: .82rem; text-align: center; }
+.scroll-controls p { margin: 0; }
+.scroll-sentinel { width: 100%; height: 1px; }
+</style>

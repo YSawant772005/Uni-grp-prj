@@ -6,7 +6,10 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
+from app.core.permissions import get_current_user
 from app.db.session import get_db
+from app.models import User
+from app.services import profiles
 from app.services import catalog
 
 router = APIRouter(prefix="/programs", tags=["programs"])
@@ -37,6 +40,7 @@ async def list_programs(
     page_size: int = Query(20, ge=1, le=100),
     sort: str = Query("name", description="One of: name, deadline, tuition, country."),
     order: str = Query("asc", pattern="^(asc|desc)$"),
+    include_demo: bool = Query(False, description="Include clearly labelled fictional demo fixtures (local only)."),
     db: Session = Depends(get_db),
 ):
     return catalog.search_programs(
@@ -44,8 +48,36 @@ async def list_programs(
         language=language, min_duration_months=min_duration_months,
         max_duration_months=max_duration_months, max_tuition=max_tuition, currency=currency,
         recognition_status=recognition_status, page=page, page_size=page_size,
-        sort=sort, order=order,
+        sort=sort, order=order, include_demo=include_demo,
     )
+
+
+@router.get("/profile-preview")
+async def profile_preview(page: int = Query(1, ge=1),
+                          page_size: int = Query(20, ge=1, le=100),
+                          user: User = Depends(get_current_user),
+                          db: Session = Depends(get_db)):
+    profile = profiles.current_profile(db, user)
+    return catalog.profile_program_preview(db, profile, page=page, page_size=page_size)
+
+
+@router.get("/profile-preview/{program_id}")
+async def profile_preview_detail(program_id: str, user: User = Depends(get_current_user),
+                                 db: Session = Depends(get_db)):
+    profile = profiles.current_profile(db, user)
+    return catalog.get_profile_demo_program(db, profile, _uuid_or_404(program_id))
+
+
+@router.get("/fields")
+async def list_fields(db: Session = Depends(get_db)):
+    """Return every active study field in the database (not a seeded UI shortlist)."""
+    return catalog.list_field_options(db)
+
+
+@router.get("/demo/{program_id}")
+async def demo_program_detail(program_id: str, db: Session = Depends(get_db)):
+    """Clearly labelled fictional demo detail, outside the approved real catalogue."""
+    return catalog.get_demo_program(db, _uuid_or_404(program_id))
 
 
 @router.get("/{program_id}")

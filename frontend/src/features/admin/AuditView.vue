@@ -63,7 +63,7 @@ function toggle(id: string) {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack admin-module grad-admin-upgraded grad-admin-audit">
     <div>
       <h1>Audit log</h1>
       <p class="muted small" style="margin: 0">

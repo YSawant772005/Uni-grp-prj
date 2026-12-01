@@ -1,0 +1,106 @@
+{
+  "database": "uni_shortlist",
+  "revision": "c8e30fdb7412",
+  "ror_reference_rows": 0,
+  "canonical_active_institutions": 935,
+  "active_institution_reviews": [
+    {
+      "status": "pending",
+      "count": 935
+    }
+  ],
+  "distinct_real_masters_programme_offerings": 11326,
+  "by_country_source": [
+    {
+      "country_code": "AU",
+      "source_key": "au_cricos_masters",
+      "programmes": 3065
+    },
+    {
+      "country_code": "ES",
+      "source_key": "ual_masters",
+      "programmes": 10
+    },
+    {
+      "country_code": "FR",
+      "source_key": "fr_monmaster",
+      "programmes": 6750
+    },
+    {
+      "country_code": "NL",
+      "source_key": "duo_rio_masters",
+      "programmes": 1501
+    }
+  ],
+  "programme_identities": [
+    {
+      "claim_status": "accepted",
+      "count": 11326,
+      "programmes": 11326
+    }
+  ],
+  "verified_official_programme_pages": 0,
+  "publication": [
+    {
+      "publication_status": "candidate",
+      "count": 11326
+    }
+  ],
+  "historical_2025_programmes": 6750,
+  "duo_validity_as_reported": [
+    {
+      "applicability": "future_registry_offering",
+      "count": 17
+    },
+    {
+      "applicability": "unexpired_registry_offering",
+      "count": 1484
+    }
+  ],
+  "academic_period_unknown_programmes": 4576,
+  "missing_academic_values": {
+    "tuition": 11326,
+    "admissions": 11326,
+    "application_deadlines": 11326,
+    "duration": 11326
+  },
+  "conflicted_programme_facts": 0,
+  "duplicate_accepted_programme_identifiers": 0,
+  "jobs_by_source_status": [
+    {
+      "source": "au_cricos_masters",
+      "status": "partial",
+      "count": 1
+    },
+    {
+      "source": "duo_rio_masters",
+      "status": "partial",
+      "count": 1
+    },
+    {
+      "source": "fr_monmaster",
+      "status": "partial",
+      "count": 5
+    },
+    {
+      "source": "ror",
+      "status": "partial",
+      "count": 2
+    },
+    {
+      "source": "ual_masters",
+      "status": "partial",
+      "count": 2
+    }
+  ],
+  "archive_records": 0,
+  "facts": 77150,
+  "versions": 77153,
+  "evidence": 77995,
+  "source_documents": 123,
+  "notice": "Counts distinguish source-identified offerings from unique qualification families. Unexpired registry validity is not an open application period; academic-year coverage may be unknown.",
+  "original_protected_rows_unchanged": true,
+  "users": 7,
+  "student_profiles": 5,
+  "new_candidates_imported": 7257
+}

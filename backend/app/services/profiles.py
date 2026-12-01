@@ -81,7 +81,7 @@ def validate_profile(db: Session, view: dict) -> list[dict]:
     """Enum + cross-field validation over the *effective* profile state."""
     details: list[dict] = []
     _check_enum(details, "intended_degree_level", view.get("intended_degree_level"),
-                tuple(m.value for m in DegreeLevel))
+                ("masters", "phd"))
     _check_enum(details, "country_mode", view.get("country_mode"), tuple(m.value for m in CountryMode))
     _check_enum(details, "risk_tolerance", view.get("risk_tolerance"), tuple(m.value for m in RiskTolerance))
     _check_enum(details, "grade_system", view.get("grade_system"), tuple(m.value for m in GradeSystem))

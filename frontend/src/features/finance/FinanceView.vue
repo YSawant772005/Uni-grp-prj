@@ -9,6 +9,7 @@ import { useAuthStore } from '../../stores/auth'
 import { useUiStore } from '../../stores/ui'
 import { formatMoney, humanize } from '../../utils/format'
 import AsyncState from '../../components/AsyncState.vue'
+import PlanningHero from '../../components/PlanningHero.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
 import type { CostEstimate, CostItem } from '../../types/api'
 
@@ -32,22 +33,25 @@ const fundingCurrency = ref('')
 // ------------------------------------------------------- program picker
 
 const searchQuery = ref('')
+const selectedName = ref('')
 const searchResults = useAsync(
-  () => (searchQuery.value.trim() ? catalog.programs({ q: searchQuery.value.trim(), page_size: 8 }) : Promise.resolve(null)),
+  () => (searchQuery.value.trim().length >= 2 ? catalog.programs({ q: searchQuery.value.trim(), page_size: 8, include_demo: true }) : Promise.resolve(null)),
   { immediate: false },
 )
 watch(searchQuery, () => {
-  if (searchQuery.value.trim().length >= 2) void searchResults.run()
+  void searchResults.run()
 })
 
 function pick(program: { id: string; name: string }) {
   programId.value = program.id
+  selectedName.value = program.name
   searchQuery.value = ''
   void router.replace({ query: { program: program.id } })
 }
 
 function clearProgram() {
   programId.value = ''
+  selectedName.value = ''
   void router.replace({ query: {} })
 }
 
@@ -129,45 +133,60 @@ const breakdownWarnings = computed(() => current.value?.data_warnings ?? [])
 </script>
 
 <template>
-  <div class="stack">
-    <div>
-      <h1>Cost estimates</h1>
-      <p class="muted small" style="margin: 0">
-        Full-degree cost model: every component shown separately with its currency, period, status
-        and source. Unknown components are listed as unavailable and excluded from the total -
-        the total is never inflated or faked.
-      </p>
-    </div>
+  <div class="planning-workspace">
+    <PlanningHero
+      variant="cost"
+      title="Cost estimates"
+      description="Build a budget for the full degree. Compare spending scenarios and see which costs are known, estimated, or missing."
+      :tags="['Full-degree budget', 'Three scenarios', 'Funding gap']"
+    />
 
     <!-- program picker -->
-    <section class="card">
-      <h2>1. Choose a program</h2>
+    <div class="planning-split planning-enter">
+    <section class="card planning-panel">
+      <span class="planning-kicker">Step 1 · Programme</span>
+      <h2>Choose a programme</h2>
+      <p class="planning-help">Search the catalogue or open a programme from Discover to start an estimate.</p>
       <div v-if="programId" class="row">
         <span class="badge badge-info">Selected</span>
-        <RouterLink :to="`/programs/${programId}`"><strong>{{ programId }}</strong></RouterLink>
+        <RouterLink :to="`/programs/${programId}${current?.demo_note ? '?demo=1' : ''}`"><strong>{{ selectedName || 'View selected programme' }}</strong></RouterLink>
         <button class="btn btn-sm" type="button" @click="clearProgram">Change</button>
       </div>
-      <div v-else class="field">
-        <label for="program-search">Search by name</label>
-        <input id="program-search" v-model="searchQuery" type="search" placeholder="e.g. Data Science" />
-        <ul v-if="searchResults.data.value?.items.length" class="picker-list" style="margin-top: 8px">
+      <div v-else>
+        <div class="field">
+          <label for="program-search">Search by name</label>
+          <input id="program-search" v-model="searchQuery" type="search" placeholder="e.g. Data Science" />
+        </div>
+        <p v-if="searchQuery.trim().length < 2" class="small muted">Enter at least two characters to search.</p>
+        <p v-else-if="searchResults.loading.value" class="small muted" role="status">Searching programmes…</p>
+        <p v-else-if="searchResults.error.value" class="small muted" role="status">Search is unavailable. <button class="btn btn-sm" type="button" @click="searchResults.run">Try again</button></p>
+        <ul v-else-if="searchResults.data.value?.items.length" class="picker-list">
           <li v-for="program in searchResults.data.value.items" :key="program.id">
             <button type="button" @click="pick(program)">
               <span>{{ program.name }}</span>
-              <span class="small muted">{{ program.university.name }} · {{ program.country_code }}</span>
+              <span class="small muted">{{ program.university.name }} · {{ program.country_code }}<template v-if="program.university.is_demo"> · Fictional demo</template></span>
             </button>
           </li>
         </ul>
-        <p v-else-if="searchQuery.length >= 2 && !searchResults.loading.value" class="small muted" style="margin: 8px 0 0">
-          No matches - try a different keyword.
-        </p>
+        <p v-else class="small muted" role="status">No matches. Try a different keyword.</p>
       </div>
     </section>
+    <aside class="card planning-panel planning-panel--tint">
+      <span class="planning-kicker">Your budget path</span>
+      <h2>Start with what you know</h2>
+      <ol class="planning-steps">
+        <li><strong>Choose a programme</strong><span>Start with the costs available for that degree.</span></li>
+        <li><strong>Compare scenarios</strong><span>View low, base, and high totals where they can be calculated.</span></li>
+        <li><strong>Subtract known funding</strong><span>See how much is still left to cover.</span></li>
+      </ol>
+    </aside>
+    </div>
 
     <!-- options -->
-    <section v-if="programId" class="card">
-      <h2>2. Scenario and currency</h2>
-      <div class="grid">
+    <section v-if="programId" class="card planning-panel planning-enter">
+      <span class="planning-kicker">Step 2 · Assumptions</span>
+      <h2>Scenario and currency</h2>
+      <div class="planning-fields">
         <div class="field">
           <label for="scenario">Scenario</label>
           <select id="scenario" v-model="scenario">
@@ -184,10 +203,8 @@ const breakdownWarnings = computed(() => current.value?.data_warnings ?? [])
               {{ code }}
             </option>
           </select>
-          <span class="help">Conversions use dated reference rates and show the rate source.</span>
+          <span class="help">{{ current?.demo_note ? 'Demo conversions can use fictional rates when no reference rate is available.' : 'Conversions use dated reference rates and show the rate source.' }}</span>
         </div>
-      </div>
-      <div class="grid">
         <div class="field">
           <label for="funding-amount">Known funding / scholarship (optional)</label>
           <input id="funding-amount" v-model="fundingAmount" type="number" min="0" step="any" placeholder="e.g. 15000" />
@@ -202,7 +219,7 @@ const breakdownWarnings = computed(() => current.value?.data_warnings ?? [])
           </select>
         </div>
       </div>
-      <button class="btn btn-sm" type="button" @click="refreshWithFunding">Recompute with funding</button>
+      <div class="planning-actions"><button class="btn btn-sm" type="button" @click="refreshWithFunding">Recompute with funding</button></div>
     </section>
 
     <!-- result -->
@@ -214,14 +231,16 @@ const breakdownWarnings = computed(() => current.value?.data_warnings ?? [])
       empty-title="No estimate yet"
       @retry="estimate.run"
     >
-      <div v-if="current" class="stack">
-        <div class="card">
+      <div v-if="current" class="stack planning-enter">
+        <p v-if="current.demo_note" class="banner banner-warn" role="status">{{ current.demo_note }} Budget scenarios include sample tuition, living expenses, travel and setup. Where a reference exchange rate is missing, the demo uses a fictional rate.</p>
+        <div class="card planning-panel planning-panel--metric">
+          <span class="planning-kicker">Budget overview</span>
           <div class="row-between">
             <h2 style="margin: 0">{{ humanize(current.scenario) }} scenario total</h2>
             <StatusBadge :status="current.total_status" />
           </div>
           <p v-if="current.total !== null" style="font-size: 1.4rem; margin: 8px 0 0">
-            <strong>{{ formatMoney(current.total, current.currency) }}</strong>
+            <strong class="planning-number">{{ formatMoney(current.total, current.currency) }}</strong>
             <span class="small muted">
               ({{ current.currency }} · sum of the {{ current.items.filter((i) => i.amount !== null).length }} known components)
             </span>
@@ -257,7 +276,7 @@ const breakdownWarnings = computed(() => current.value?.data_warnings ?? [])
         </div>
 
         <!-- component breakdown -->
-        <div class="card">
+        <div class="card planning-panel planning-table">
           <h2>Component breakdown</h2>
           <div class="table-wrap">
             <table class="data">
@@ -295,7 +314,7 @@ const breakdownWarnings = computed(() => current.value?.data_warnings ?? [])
         </div>
 
         <!-- three-scenario comparison -->
-        <div v-if="allScenarios.length === 3" class="card">
+        <div v-if="allScenarios.length === 3" class="card planning-panel planning-table">
           <h2>All scenarios at a glance</h2>
           <div class="table-wrap">
             <table class="data">
@@ -318,7 +337,7 @@ const breakdownWarnings = computed(() => current.value?.data_warnings ?? [])
         </div>
 
         <!-- save -->
-        <div v-if="auth.isAuthenticated" class="card">
+        <div v-if="auth.isAuthenticated" class="card planning-panel">
           <h2>Save this scenario</h2>
           <div class="row">
             <input v-model="saveName" type="text" placeholder="Name (optional)" aria-label="Scenario name" style="max-width: 320px" />
@@ -335,10 +354,8 @@ const breakdownWarnings = computed(() => current.value?.data_warnings ?? [])
       </div>
     </AsyncState>
 
-    <div class="banner banner-info">
-      Estimates combine published facts with scenario assumptions. They are not quotes and do not
-      include costs a university has not published. Check the official page before committing funds -
-      every row links its source.
+    <div class="planning-note">
+      <p><strong>Planning figures, not quotes.</strong> Missing costs are not counted as zero. Demo amounts are fictional; verify real fees and expenses with the university before committing funds.</p>
     </div>
   </div>
 </template>

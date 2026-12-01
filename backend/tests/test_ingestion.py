@@ -889,8 +889,17 @@ class TestRefreshScheduling:
     def test_due_refreshes_are_queued_once_per_source(self, registered, db):
         spec, adapter = registered
         spec.refresh_interval_hours = 1
+        source = db.scalar(select(Source).where(
+            Source.metadata_json["adapter_key"].astext == "test_source"))
+        source.metadata_json = {
+            **(source.metadata_json or {}),
+            "refresh_schedule": {"approved": True, "approval_reference": "fixture:reviewed",
+                                 "max_records": 25},
+        }
+        db.flush()
         queued = enqueue_due_refreshes(db)
         assert len(queued) == 1
+        assert queued[0].checkpoint["run_options"]["max_records"] == 25
         assert enqueue_due_refreshes(db) == []   # already queued: no duplicates
 
     def test_recent_success_defers_the_next_refresh(self, registered, db):

@@ -18,12 +18,14 @@ from sqlalchemy.orm import Session
 
 from app.models import Country, Field, Program, University
 from app.models.enums import DegreeLevel, PublicationStatus, RecognitionStatus
+from app.db.world_countries import WORLD_COUNTRIES
 
-DEFAULT_COUNTRIES = ('GB', 'DE', 'NL', 'IE', 'US', 'CA', 'AU')
+DEFAULT_COUNTRIES = tuple(code for code, _ in WORLD_COUNTRIES)
 
 # Actual degree-title designation is at the START of the name, as required
 # by degree_matching.recognized_award(). These are synthetic examples only.
 DEMO_AWARDS: tuple[tuple[str, str, str], ...] = (
+    ('Master of Arts', 'literature', 'Literature'),
     ('Master of Technology', 'computer_engineering', 'Computer Engineering'),
     ('Master of Science', 'computer_science', 'Computer Science'),
     ('Master of Science', 'artificial_intelligence', 'Artificial Intelligence'),
@@ -50,9 +52,11 @@ def _choose_colleges(db: Session, code: str, country_name: str, per_country: int
         world_colleges = list(db.scalars(
             select(University)
             .where(University.country_code == code,
-                   University.slug.like('demo-world-college-%'))
+                    University.slug.like('demo-world-college-%'))
             .order_by(University.slug).limit(per_country)
         ))
+        world_colleges = [college for college in world_colleges
+                          if (college.external_identifiers or {}).get('synthetic') is True]
         # Never mix an incomplete imported subset with newly created fixtures:
         # that would change identities if the imported 90k dataset grows.
         colleges = world_colleges if len(world_colleges) == per_country else []
@@ -94,7 +98,7 @@ def seed_matching_demo(db: Session, country_codes: Sequence[str] = DEFAULT_COUNT
     if not normalized or len(normalized) != len(set(normalized)):
         raise ValueError('Provide one or more unique country codes')
     if any(code not in DEFAULT_COUNTRIES for code in normalized):
-        raise ValueError(f'Demo country must be one of: {", ".join(DEFAULT_COUNTRIES)}')
+        raise ValueError('Unknown ISO country code in demo request.')
 
     # Validate first so a missing country doesn't result in a partial import.
     countries = {code: db.get(Country, code) for code in normalized}
@@ -103,7 +107,9 @@ def seed_matching_demo(db: Session, country_codes: Sequence[str] = DEFAULT_COUNT
         raise RuntimeError(f'Missing country reference(s): {", ".join(missing)}. Run the normal API seed first.')
 
     field_keys = {field_key: display for _, field_key, display in DEMO_AWARDS}
-    fields = {f.key: f for f in db.scalars(select(Field).where(Field.key.in_(field_keys)))}
+    all_fields = list(db.scalars(select(Field).where(Field.is_active.is_(True)).order_by(Field.key)))
+    field_keys.update({field.key: field.display_name for field in all_fields})
+    fields = {f.key: f for f in all_fields}
     for key, name in field_keys.items():
         if key not in fields:
             # Reference taxonomy is safe to add; program *requirements* are not.
@@ -114,29 +120,28 @@ def seed_matching_demo(db: Session, country_codes: Sequence[str] = DEFAULT_COUNT
 
     created_colleges = 0
     created_programs = 0
+    demo_program_slugs = set(db.scalars(select(Program.slug).where(
+        Program.slug.like("demo-qa-v1-%"))))
     reused_colleges = 0
     for code in normalized:
         colleges, created = _choose_colleges(db, code, countries[code].name, colleges_per_country)
         created_colleges += created
         reused_colleges += len(colleges) - created
         for index, college in enumerate(colleges):
-            # Include MTech Computer Engineering in every sample destination;
-            # each college also offers a rotating second demo Masters award.
-            examples = (DEMO_AWARDS[0], DEMO_AWARDS[1 + (index % (len(DEMO_AWARDS) - 1))])
+            # Two explicitly fictional programme examples per institution.
+            examples = [DEMO_AWARDS[1], DEMO_AWARDS[index % len(DEMO_AWARDS)]]
+            if examples[0] == examples[1]:
+                examples[1] = DEMO_AWARDS[(index + 1) % len(DEMO_AWARDS)]
             for award, field_key, specialization in examples:
                 slug = f'demo-qa-v1-{field_key}-{award.lower().replace(" ", "-")}'
-                exists = db.scalar(select(Program.id).where(
-                    Program.university_id == college.id,
-                    Program.slug == slug,
-                    Program.degree_level == DegreeLevel.masters,
-                ))
-                if exists is not None:
+                unique_slug = f"{slug}-{code.lower()}-{college.slug.rsplit('-', 1)[-1]}"
+                if unique_slug in demo_program_slugs:
                     continue
                 db.add(Program(
                     university_id=college.id,
                     country_code=code,
                     canonical_name=f'{award} in {specialization} [FICTIONAL DEMO]',
-                    slug=slug,
+                    slug=unique_slug,
                     degree_level=DegreeLevel.masters,
                     field_id=fields[field_key].id,
                     description=(
@@ -148,6 +153,7 @@ def seed_matching_demo(db: Session, country_codes: Sequence[str] = DEFAULT_COUNT
                     is_active=True,
                     publication_status=PublicationStatus.published,
                 ))
+                demo_program_slugs.add(unique_slug)
                 created_programs += 1
         db.flush()
 
@@ -162,8 +168,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description='Opt-in fictional demo Masters programmes for local development.')
     parser.add_argument('--countries', nargs='+', default=list(DEFAULT_COUNTRIES),
                         help='Country codes from GB DE NL IE US CA AU (default: all seven).')
-    parser.add_argument('--colleges-per-country', type=int, default=8,
-                        help='1–12 fictional institutions per country (default 8).')
+    parser.add_argument('--colleges-per-country', type=int, default=1,
+                        help='1–12 fictional institutions per country (default 1).')
     args = parser.parse_args()
     from app.core.config import settings
     if settings.is_production:

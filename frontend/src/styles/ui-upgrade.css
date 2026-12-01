@@ -27,10 +27,10 @@ body[data-uni-polish-route] .shell > main > .container.page {
 body[data-uni-polish-route] .shell > main > .container.page > :is(div,section) { max-width: 100%; }
 body[data-uni-polish-route] main .stack { gap: 20px; }
 body[data-uni-polish-route] main .stack-sm { gap: 12px; }
-body[data-uni-polish-route] main h1 { font-size: clamp(1.9rem, 2.45vw, 2.7rem); font-weight: 800; line-height: 1.17; letter-spacing: -.047em; color: #10372e; margin: 0 0 10px; }
+body[data-uni-polish-route] main h1:not(:is(.workspace-hero, .shortlist-hero, .planning-hero) h1) { font-size: clamp(1.9rem, 2.45vw, 2.7rem); font-weight: 800; line-height: 1.17; letter-spacing: -.047em; color: #10372e; margin: 0 0 10px; }
 body[data-uni-polish-route] main h2 { font-size: 1.17rem; font-weight: 750; letter-spacing: -.025em; color: #133c31; margin-bottom: 14px; }
 body[data-uni-polish-route] main h3 { font-size: 1.02rem; font-weight: 730; line-height: 1.42; color: #163d31; }
-body[data-uni-polish-route] main h1 + p,
+body[data-uni-polish-route] main h1:not(:is(.workspace-hero, .shortlist-hero, .planning-hero) h1) + p,
 body[data-uni-polish-route] main > .container.page > .stack > :first-child .muted.small { font-size: .93rem; line-height: 1.65; color: #698378; max-width: 88ch; }
 body[data-uni-polish-route] main .card { border: 1px solid #deebe5; border-radius: 17px; box-shadow: var(--shadow); padding: clamp(18px, 1.45vw, 28px); background: #fff; }
 body[data-uni-polish-route] main .card.card-flat { box-shadow: none; background: #fbfdfc; border-radius: 13px; }
@@ -75,7 +75,6 @@ body[data-uni-polish-route] main :is(.grid,.grid-2) > * { min-width:0; }
 body[data-uni-polish-route] .site-header { border-bottom-color:#e0ebe6; }
 
 /* Discover: search console + readable result cards */
-body[data-uni-polish-route='discover'] main > .container.page > .stack > :first-child { padding:10px 0 7px; }
 body[data-uni-polish-route='discover'] main section[aria-label='Search and filters'] {
   background:linear-gradient(145deg,#fff 0%,#f7fcf9 100%); padding:clamp(20px,2vw,33px); border-color:#d6e8df;
 }
@@ -130,11 +129,7 @@ body[data-uni-polish-route='finance'] main .card:has(.kv)>strong,
 body[data-uni-polish-route='finance'] main .card:has(.kv) .row-between>strong { color:#0c7657;font-size:1.25rem; }
 body[data-uni-polish-route='finance'] main .banner-warn { background:#fff8ec;border-color:#f4d5a2; }
 
-/* ROI: replace tall single-field form with balanced row pairs */
-body[data-uni-polish-route='roi'] main .grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px; }
-body[data-uni-polish-route='roi'] main .card:has(#roi-income) { padding:clamp(22px,2.4vw,36px);max-width:1120px; }
-body[data-uni-polish-route='roi'] main .card:has(#roi-income) > .field { max-width:650px; }
-body[data-uni-polish-route='roi'] main .card:has(#roi-income) input {min-height:49px;}
+/* ROI notices and section headings */
 body[data-uni-polish-route='roi'] main .banner-info { background:#edf8f7;border-color:#cce8e0;color:#315c50; }
 body[data-uni-polish-route='roi'] main section.stack > h2 { padding-left:12px;border-left:4px solid #10a875; }
 
@@ -166,14 +161,12 @@ body[data-uni-polish-route='program-detail'] main .tabs { overflow:auto;scrollba
   body[data-uni-polish-route='discover'] main .grid:has(> article),
   body[data-uni-polish-route='saved'] main .grid,
   body[data-uni-polish-route='destination-country'] main .grid,
-  body[data-uni-polish-route='roi'] main .grid-2,
   body[data-uni-polish-route='finance'] main .grid:has(.field),
   body[data-uni-polish-route='discover'] main section[aria-label='Search and filters'] .grid {grid-template-columns:1fr;}
   body[data-uni-polish-route] main .kv { grid-template-columns:minmax(90px,37%) 1fr; gap:0 10px; }
   body[data-uni-polish-route] main .row-between {align-items:flex-start;}
   body[data-uni-polish-route='shortlist'] main .stack > a.card .row-between {padding-right:14px;}
   body[data-uni-polish-route] main .btn { max-width:100%;white-space:normal;text-align:center; }
-  body[data-uni-polish-route='roi'] main .card:has(#roi-income) {padding:18px;}
 }
 @media (prefers-reduced-motion: reduce) {
   body[data-uni-polish-route] main .btn,

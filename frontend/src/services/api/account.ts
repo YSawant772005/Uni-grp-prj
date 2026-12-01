@@ -50,8 +50,8 @@ export const recommendations = {
     request<RecommendationRun>('/recommendations', { method: 'POST', body: payload }),
   listRuns: () => request<{ items: RunListItem[] }>('/recommendations'),
   getRun: (runId: string) => request<RecommendationRun>(`/recommendations/${runId}`),
-  explanations: (runId: string) =>
-    request<ExplanationsResponse>(`/recommendations/${runId}/explanations`),
+  explanations: (runId: string, query?: { program_id?: string; excluded_only?: boolean }) =>
+    request<ExplanationsResponse>(`/recommendations/${runId}/explanations`, { query }),
   refreshRun: (runId: string) =>
     request<RecommendationRun>(`/recommendations/${runId}/refresh`, { method: 'POST' }),
 }

@@ -512,11 +512,21 @@ def seed_demo_users(session: Session, roles: dict[str, Role]) -> None:
 def seed_reference(session: Session) -> None:
     seed_world_countries(session)
     for code, name, region, study_url, immig_url in COUNTRIES:
-        if session.get(Country, code) is None:
+        country = session.get(Country, code)
+        if country is None:
             session.add(
                 Country(code=code, name=name, region=region,
                         official_study_url=study_url, official_immigration_url=immig_url)
             )
+        else:
+            # World-country reference rows may have been inserted first with
+            # only code/name; preserve existing values but fill the missing links.
+            if not country.region:
+                country.region = region
+            if not country.official_study_url:
+                country.official_study_url = study_url
+            if not country.official_immigration_url:
+                country.official_immigration_url = immig_url
     session.flush()
     for code, name, slug in CITIES:
         exists = session.scalar(select(City).where(City.country_code == code, City.slug == slug))
@@ -942,4 +952,3 @@ if __name__ == "__main__":
 
     with SessionLocal() as s:
         print("Seed complete:", run_seed(s))
-

@@ -36,7 +36,7 @@ def get_rate(db: Session, base: str, quote: str) -> FxRate | None:
     )
 
 
-def convert(db: Session, amount, base: str, quote: str) -> Conversion | None:
+def convert(db: Session, amount, base: str, quote: str, *, allow_demo_rate: bool = False) -> Conversion | None:
     """Convert ``amount`` from ``base`` to ``quote``; None when amount or rate unknown."""
     if amount is None or base is None or quote is None:
         return None
@@ -44,6 +44,12 @@ def convert(db: Session, amount, base: str, quote: str) -> Conversion | None:
         return Conversion(Decimal(amount), quote, Decimal("1"), None, "identity")
     row = get_rate(db, base, quote)
     if row is None:
+        if allow_demo_rate:
+            from app.services.demo_details import demo_exchange_rate
+            rate = demo_exchange_rate(base, quote)
+            if rate is not None:
+                return Conversion((Decimal(amount) * rate).quantize(Decimal("0.01")), quote,
+                                  rate, None, "Fictional demo exchange rate — not a market rate")
         return None
     return Conversion((Decimal(amount) * row.rate).quantize(Decimal("0.01")), quote,
                       row.rate, row.rate_date, row.source)

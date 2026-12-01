@@ -103,7 +103,7 @@ async function refresh(sourceId: string) {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack admin-module grad-admin-upgraded grad-admin-sources">
     <div class="row-between">
       <div>
         <h1>Source registry</h1>

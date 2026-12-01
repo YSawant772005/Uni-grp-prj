@@ -1,18 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-/** Client-side shortlist pagination. Parent owns the filtered/sorted items. */
-const props = defineProps<{
+/** Numbered pagination; the parent owns the page data. */
+const props = withDefaults(defineProps<{
   page: number
   pageSize: number
   totalItems: number
   label: string
-}>()
+  pageSizes?: number[]
+}>(), { pageSizes: () => [3, 6, 9, 12] })
 const emit = defineEmits<{
   'update:page': [page: number]
   'update:page-size': [size: number]
 }>()
-const PAGE_SIZES = [3, 6, 9, 12]
 const totalPages = computed(() => Math.max(1, Math.ceil(props.totalItems / props.pageSize)))
 const firstItem = computed(() => props.totalItems ? (props.page - 1) * props.pageSize + 1 : 0)
 const lastItem = computed(() => Math.min(props.page * props.pageSize, props.totalItems))
@@ -40,26 +40,26 @@ function setPage(value: number) {
 }
 function setPageSize(event: Event) {
   const size = Number((event.target as HTMLSelectElement).value)
-  if (PAGE_SIZES.includes(size)) emit('update:page-size', size)
+  if (props.pageSizes.includes(size)) emit('update:page-size', size)
 }
 </script>
 
 <template>
   <nav v-if="totalItems > 0" class="shortlist-pagination" :aria-label="`${label} pagination`">
     <div class="pagination-overview" aria-live="polite">
-      <strong>{{ firstItem }}–{{ lastItem }}</strong> of {{ totalItems }} {{ label.toLowerCase() }}
+      <strong>{{ firstItem.toLocaleString() }}–{{ lastItem.toLocaleString() }}</strong> of {{ totalItems.toLocaleString() }} {{ label.toLowerCase() }}
     </div>
     <div class="pagination-navigation" v-if="totalPages > 1">
       <button class="page-direction" type="button" :disabled="page === 1" aria-label="Previous page" @click="setPage(page - 1)">‹ <span>Previous</span></button>
       <template v-for="(number, index) in pages" :key="`${number}-${index}`">
         <span v-if="number === '…'" class="page-ellipsis" aria-hidden="true">…</span>
-        <button v-else type="button" class="page-number" :class="{ active: number === page }" :aria-label="`Page ${number}`" :aria-current="number === page ? 'page' : undefined" @click="setPage(number)">{{ number }}</button>
+        <button v-else type="button" class="page-number" :class="{ active: number === page }" :aria-label="`Page ${number}`" :aria-current="number === page ? 'page' : undefined" @click="setPage(number)">{{ number.toLocaleString() }}</button>
       </template>
       <button class="page-direction" type="button" :disabled="page === totalPages" aria-label="Next page" @click="setPage(page + 1)"><span>Next</span> ›</button>
     </div>
     <label class="pagination-size"><span>Show</span>
       <select :value="pageSize" :aria-label="`${label}: items per page`" @change="setPageSize">
-        <option v-for="size in PAGE_SIZES" :key="size" :value="size">{{ size }}</option>
+        <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
       </select>
       <span>per page</span>
     </label>
@@ -72,7 +72,7 @@ function setPageSize(event: Event) {
 .pagination-overview strong { color: #1e5943; font-weight: 850; }
 .pagination-navigation { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; }
 .pagination-navigation button { display: inline-flex; align-items: center; justify-content: center; font: inherit; font-weight: 780; cursor: pointer; transition: background .15s, border-color .15s; }
-.page-number { width: 34px; height: 34px; border: 1px solid #dce9e2; border-radius: 9px; background: #fff; color: #426e5c; }
+.page-number { min-width: 34px; min-height: 34px; padding-inline: 6px; border: 1px solid #dce9e2; border-radius: 9px; background: #fff; color: #426e5c; }
 .page-number.active { background: var(--paging-accent); border-color: var(--paging-accent); color: #fff; box-shadow: 0 4px 12px #0c825e24; }
 .page-number:hover:not(.active) { background: #e8f7ef; }
 .page-direction { min-height: 34px; gap: 6px; padding: 5px 9px; border: 1px solid #dce9e2; border-radius: 9px; background: #fff; color: #326850; }
@@ -83,6 +83,6 @@ function setPageSize(event: Event) {
 .pagination-size select { font: inherit; font-weight: 750; min-width: 54px; padding: 6px 8px; border-radius: 8px; border: 1px solid #d0e2d7; background: #fff; color: #17523c; cursor: pointer; }
 .shortlist-pagination button:focus-visible, .pagination-size select:focus-visible { outline: 2px solid #1cad7a; outline-offset: 2px; }
 @media (max-width: 820px) { .shortlist-pagination { justify-content: center; gap: 11px; } .pagination-overview { flex: 1 1 100%; text-align: center; } }
-@media (max-width: 490px) { .shortlist-pagination { padding: 13px 10px; } .page-direction span { display: none; } .page-direction { width: 30px; padding: 0; font-size: 1.3rem; } .page-number { width: 30px; height: 32px; } .pagination-navigation { gap: 3px; } .pagination-size { justify-content: center; flex: 1 1 100%; } }
+@media (max-width: 490px) { .shortlist-pagination { padding: 13px 10px; } .page-direction span { display: none; } .page-direction { width: 30px; padding: 0; font-size: 1.3rem; } .page-number { min-width: 30px; min-height: 32px; } .pagination-navigation { gap: 3px; } .pagination-size { justify-content: center; flex: 1 1 100%; } }
 @media (prefers-reduced-motion: reduce) { .pagination-navigation button { transition: none; } }
 </style>

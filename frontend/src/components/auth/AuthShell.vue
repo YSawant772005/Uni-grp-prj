@@ -7,7 +7,7 @@ defineProps<{ mode: 'login' | 'signup' }>()
     <div class="auth-orb auth-orb-one" aria-hidden="true" />
     <div class="auth-orb auth-orb-two" aria-hidden="true" />
     <div class="auth-frame">
-      <aside class="auth-story" aria-label="About UniShortlist">
+      <aside class="auth-story" aria-label="About GradOrbit">
         <div class="auth-story-content">
           <div class="auth-story-tag"><span class="auth-sparkle" aria-hidden="true">✦</span> YOUR STUDY ABROAD COMPANION</div>
           <h2>Big dreams deserve<br /><em>clear directions.</em></h2>
@@ -18,7 +18,7 @@ defineProps<{ mode: 'login' | 'signup' }>()
           <div class="auth-illustration" aria-hidden="true">
             <div class="auth-illustration-glow" />
             <div class="auth-map-card">
-              <div class="auth-map-top"><span class="auth-map-logo">U<span>.</span></span><span class="auth-map-dots">•••</span></div>
+              <div class="auth-map-top"><img class="gradorbit-map-logo" src="/gradorbit-icon.svg" alt="" width="35" height="35" /><span class="auth-map-dots">•••</span></div>
               <div class="auth-map-heading">Your next chapter</div>
               <div class="auth-map-track"><span class="auth-map-dot" /><span class="auth-map-line" /><span class="auth-map-pin">✦</span></div>
               <div class="auth-map-caption">Start here <span>→</span> Find your fit</div>
@@ -34,14 +34,17 @@ defineProps<{ mode: 'login' | 'signup' }>()
         </div>
       </aside>
 
-      <section class="auth-panel" :aria-label="mode === 'login' ? 'Log in to UniShortlist' : 'Create your UniShortlist account'">
+      <section class="auth-panel" :aria-label="mode === 'login' ? 'Log in to GradOrbit' : 'Create your GradOrbit account'">
         <div class="auth-panel-inner">
-          <div class="auth-mobile-tag"><span aria-hidden="true">✦</span> UNI SHORTLIST</div>
+          <div class="auth-mobile-tag"><img src="/gradorbit-icon.svg" alt="" width="23" height="23" /> GRADORBIT</div>
           <slot />
         </div>
       </section>
     </div>
-    <p class="auth-page-footnote">Your next step, on your terms. <RouterLink to="/privacy">Privacy</RouterLink> · <RouterLink to="/terms">Terms</RouterLink></p>
+    <p v-if="mode === 'signup'" class="auth-page-footnote">
+      <RouterLink to="/" class="auth-signup-home"><span aria-hidden="true">←</span> Back to home</RouterLink>
+    </p>
+    <p v-else class="auth-page-footnote">Your next step, on your terms. <RouterLink to="/privacy">Privacy</RouterLink> · <RouterLink to="/terms">Terms</RouterLink></p>
   </div>
 </template>
 
@@ -292,6 +295,19 @@ defineProps<{ mode: 'login' | 'signup' }>()
   line-height: 1.5;
   color: #648777;
 }
+.auth-page-centered-signup .auth-signup-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  color: #275d4c;
+  font-size: .8rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.auth-page-centered-signup .auth-signup-home:hover { background: #dff2e7; }
+.auth-page-centered-signup .auth-signup-home:focus-visible { outline: 2px solid #117a5d; outline-offset: 2px; }
 .auth-page-centered-signup .auth-orb-one { top: -195px; right: -100px; }
 .auth-page-centered-signup .auth-orb-two { bottom: -190px; left: -95px; }
 @keyframes centeredSignupEnter {

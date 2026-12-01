@@ -8,37 +8,51 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.models import (
     City,
     Country,
+    FactEvidence,
+    FactRecord,
     Field,
     LivingCostFact,
     OfficialRuleResource,
+    Program,
     ProgramOutcomeEvidence,
+    Source,
+    SourceDocument,
     University,
 )
+from app.services import catalog
 
 
 def list_countries(db: Session) -> list[dict]:
-    # Count in separate correlated subqueries; joining cities to universities
-    # multiplied the number of institutions in countries with multiple cities.
-    city_count = (select(func.count(City.id)).where(City.country_code == Country.code)
-                  .correlate(Country).scalar_subquery())
-    university_count = (select(func.count(University.id)).where(University.country_code == Country.code)
-                        .correlate(Country).scalar_subquery())
+    city_counts = (
+        select(City.country_code, func.count().label("total"))
+        .group_by(City.country_code).subquery()
+    )
+    is_demo = University.external_identifiers["demo_fixture"].astext == "true"
+    university_counts = (
+        select(University.country_code, func.count().label("total"),
+               func.count().filter(is_demo).label("demo_total"))
+        .group_by(University.country_code).subquery()
+    )
     rows = db.execute(
-        select(Country, city_count.label("city_count"),
-               university_count.label("university_count"))
+        select(Country, func.coalesce(city_counts.c.total, 0),
+               func.coalesce(university_counts.c.total, 0),
+               func.coalesce(university_counts.c.demo_total, 0))
+        .outerjoin(city_counts, city_counts.c.country_code == Country.code)
+        .outerjoin(university_counts, university_counts.c.country_code == Country.code)
         .order_by(Country.name)).all()
     return [{"code": c.code, "name": c.name, "region": c.region,
              "official_study_url": c.official_study_url,
              "official_immigration_url": c.official_immigration_url,
-             "city_count": city_count, "university_count": university_count}
-            for c, city_count, university_count in rows]
+             "city_count": city_count, "university_count": university_count,
+             "demo_university_count": demo_count}
+            for c, city_count, university_count, demo_count in rows]
 
 
 def get_country(db: Session, country_code: str) -> dict:
@@ -79,17 +93,28 @@ def _city_out(db: Session, city: City, with_costs: bool) -> dict:
     out = {"id": city.id, "name": city.name, "slug": city.slug,
            "country_code": city.country_code, "admin_region": city.admin_region}
     if with_costs:
-        rows = db.scalars(select(LivingCostFact)
+        demo_evidence = (
+            select(FactEvidence.id).select_from(FactRecord)
+            .join(FactEvidence, FactEvidence.fact_version_id == FactRecord.current_version_id)
+            .join(SourceDocument, SourceDocument.id == FactEvidence.source_document_id)
+            .join(Source, Source.id == SourceDocument.source_id)
+            .where(FactRecord.id == LivingCostFact.fact_id,
+                   FactEvidence.supports_or_conflicts == "supports",
+                   Source.metadata_json["demo_fixture"].astext == "true")
+            .exists()
+        )
+        rows = db.execute(select(LivingCostFact, demo_evidence.label("is_demo"))
                           .where(LivingCostFact.city_id == city.id)
                           .order_by(LivingCostFact.cost_category)).all()
         out["living_costs"] = [
             {"category": r.cost_category, "min": r.amount_min,
              "typical": r.amount_typical, "max": r.amount_max,
-             "currency": r.currency, "period": r.period,
-             "effective_year": r.effective_year,
-             "status": "estimated" if r.amount_typical is not None else "unavailable"}
-            for r in rows]
-        out["living_cost_year"] = rows[0].effective_year if rows else None
+              "currency": r.currency, "period": r.period,
+              "effective_year": r.effective_year,
+              "is_demo": is_demo,
+              "status": "estimated" if r.amount_typical is not None else "unavailable"}
+             for r, is_demo in rows]
+        out["living_cost_year"] = rows[0][0].effective_year if rows else None
     return out
 
 
@@ -131,7 +156,15 @@ def list_rules(db: Session, country: str | None = None, rule_type: str | None = 
 def search_outcomes(db: Session, *, program_id: uuid.UUID | None = None,
                     field: str | None = None, country: str | None = None,
                     metric: str | None = None, page: int = 1, page_size: int = 20) -> dict:
-    conds = []
+    # Aggregate outcomes without a program identity remain available, but a
+    # program-scoped outcome follows the same publication and institution gate
+    # as the catalogue and program detail endpoints.
+    visible_programs = select(Program.id).where(
+        Program.publication_status == "published", Program.is_active.is_(True),
+        catalog.institution_approved_clause(),
+    )
+    conds = [or_(ProgramOutcomeEvidence.program_id.is_(None),
+                 ProgramOutcomeEvidence.program_id.in_(visible_programs))]
     if program_id:
         conds.append(ProgramOutcomeEvidence.program_id == program_id)
     if field:

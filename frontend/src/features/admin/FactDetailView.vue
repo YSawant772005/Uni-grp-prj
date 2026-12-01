@@ -8,6 +8,7 @@ import { useUiStore } from '../../stores/ui'
 import { formatDateTime, formatValue, humanize } from '../../utils/format'
 import AsyncState from '../../components/AsyncState.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
+import FactManualCorrectionPanel from './FactManualCorrectionPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -87,10 +88,14 @@ const actionButtons = computed(() => {
   const status = fact.value?.current_status ?? ''
   return {
     // approve is only meaningful on a non-verified current version
-    canApprove: status !== 'verified',
+    canApprove: (activeVersions.value.find((v) => v.id === selectedVersionId.value)?.status ?? status) !== 'verified',
     canReject: status !== 'rejected',
   }
 })
+async function onCorrectionSaved(versionId: string) {
+  targetVersionId.value = versionId
+  await factState.run()
+}
 </script>
 
 <template>
@@ -106,7 +111,7 @@ const actionButtons = computed(() => {
       <RouterLink to="/admin/review" class="btn">Back to queue</RouterLink>
     </template>
 
-    <div v-if="fact" class="stack">
+    <div v-if="fact" class="stack grad-admin-upgraded grad-admin-fact">
       <div class="row-between">
         <div>
           <p class="small muted" style="margin: 0">
@@ -198,6 +203,13 @@ const actionButtons = computed(() => {
         <!-- sticky action panel -->
         <section class="card" style="position: sticky; top: 72px; align-self: start">
           <h2>Review actions</h2>
+          <FactManualCorrectionPanel
+            :fact-id="factId"
+            :current-version-id="fact.current_version_id"
+            :value-json="activeVersions.find((v) => v.id === fact?.current_version_id)?.value"
+            :start-open="route.query.edit === '1'"
+            @saved="onCorrectionSaved"
+          />
           <p class="small muted" style="margin-top: 0">
             Target version:
             <select v-model="targetVersionId" style="width: auto; min-height: 32px" aria-label="Target version">

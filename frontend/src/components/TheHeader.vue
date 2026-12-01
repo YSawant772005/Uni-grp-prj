@@ -73,9 +73,10 @@ const brandDestination = computed(() => props.variant === 'admin' ? '/admin'
 const showAdminLink = computed(() => auth.isReviewer && props.variant !== 'admin')
 
 async function logout() {
-  await auth.logout()
-  ui.push('You are signed out.', 'info')
-  void router.push('/')
+  const signOut = auth.logout()
+  void router.replace('/')
+  const confirmed = await signOut
+  if (!confirmed) ui.push('Signed out here, but the server could not confirm logout. Please try again.', 'error')
 }
 </script>
 
@@ -89,9 +90,10 @@ async function logout() {
   <header class="site-header" :class="{ 'site-header-public': variant === 'public', 'site-header-app': variant === 'app' }">
     <div class="container">
       <RouterLink :to="brandDestination" class="brand">
-        <span v-if="variant === 'public'" class="public-brand-icon" aria-hidden="true">U<span>.</span></span>
-        <span v-if="variant === 'app'" class="app-brand-icon" aria-hidden="true">U</span>
-        <span>UniShortlist</span>
+        <span class="header-brand-emblem" aria-hidden="true">
+          <img class="gradorbit-mark" src="/gradorbit-icon.svg" alt="" width="40" height="40" />
+        </span>
+        <span class="gradorbit-wordmark">Grad<span>Orbit</span></span>
         <span class="tagline">{{ variant === 'admin' ? 'admin' : 'evidence-first shortlisting' }}</span>
       </RouterLink>
       <button
@@ -140,6 +142,72 @@ async function logout() {
 </template>
 
 <style scoped>
+.header-brand-emblem {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+.header-brand-emblem::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 14% -4px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0cb984;
+  filter: blur(5px);
+  opacity: .3;
+}
+.header-brand-emblem::after {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: -3px;
+  width: 10px;
+  height: 10px;
+  background: #22bf92;
+  clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
+  opacity: .75;
+  pointer-events: none;
+}
+.brand:is(:hover, :focus-visible) .header-brand-emblem .gradorbit-mark {
+  filter: drop-shadow(0 5px 9px rgba(9, 157, 110, .36));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .header-brand-emblem .gradorbit-mark { animation: header-emblem-float 3.8s ease-in-out infinite; }
+  .header-brand-emblem::before { animation: header-emblem-glow 3.8s ease-in-out infinite; }
+  .header-brand-emblem::after { animation: header-emblem-spark 3.8s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .brand .gradorbit-wordmark > span {
+    background: linear-gradient(112deg, #087e61 43%, #24b590 50%, #087e61 57%) 100% 50% / 250% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: header-wordmark-glint 5.6s ease-in-out infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand:is(:hover, :focus-visible) .header-brand-emblem .gradorbit-mark { transform: none; }
+}
+@keyframes header-wordmark-glint {
+  0%, 15% { background-position: 100% 50%; }
+  32%, 100% { background-position: 0% 50%; }
+}
+@keyframes header-emblem-float {
+  0%, 100% { translate: 0 1px; rotate: 2deg; }
+  50% { translate: 0 -5px; rotate: -4deg; }
+}
+@keyframes header-emblem-glow {
+  0%, 100% { opacity: .42; scale: 1; }
+  50% { opacity: .19; scale: .74; }
+}
+@keyframes header-emblem-spark {
+  0%, 100% { opacity: .25; translate: -1px 2px; scale: .65; }
+  50% { opacity: 1; translate: 2px -2px; scale: 1; }
+}
+
 .site-header-public { background: #fff; border-bottom: 1px solid #e8efea; }
 .site-header-public .container { min-height: 75px; max-width: 1192px; }
 .site-header-public .brand { color: #17312c; font-size: 1.04rem; letter-spacing: -.03em; align-items: center; gap: 10px; }

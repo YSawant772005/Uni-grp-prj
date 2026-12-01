@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewAutomationBar from './ReviewAutomationBar.vue'
 import { reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { admin } from '../../services/api/admin'
@@ -7,6 +8,7 @@ import { formatDateTime, humanize, valuePreview } from '../../utils/format'
 import AsyncState from '../../components/AsyncState.vue'
 import PaginationBar from '../../components/PaginationBar.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
+import FactAutoApprovePanel from './FactAutoApprovePanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -64,7 +66,8 @@ function setPage(page: number) {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack admin-module">
+    <ReviewAutomationBar category="fact" />
     <div>
       <h1>Review queue</h1>
       <p class="muted small" style="margin: 0">
@@ -97,6 +100,7 @@ function setPage(page: number) {
       </div>
     </section>
 
+    <FactAutoApprovePanel />
     <AsyncState
       :loading="queue.loading.value"
       :error="queue.error.value"
@@ -149,7 +153,7 @@ function setPage(page: number) {
                   <span v-else class="muted">never reviewed</span>
                 </td>
                 <td>
-                  <RouterLink class="btn btn-sm" :to="`/admin/review/${item.fact_id}`">Open</RouterLink>
+                  <RouterLink class="btn btn-sm" :to="`/admin/review/${item.fact_id}`">Open</RouterLink> <RouterLink class="btn btn-sm" :to="`/admin/review/${item.fact_id}?edit=1`">Manual edit</RouterLink>
                 </td>
               </tr>
             </tbody>

@@ -1,8 +1,8 @@
 <template>
-  <main id="privacy-top" class="ulg-legal ulg-privacy">
+  <div id="privacy-top" class="ulg-legal ulg-privacy">
     <section class="ulg-hero" aria-labelledby="privacy-heading">
       <div class="ulg-hero-copy">
-        <p class="ulg-eyebrow"><span class="ulg-status-dot" /> UNISHORTLIST / YOUR DATA</p>
+        <p class="ulg-eyebrow"><span class="ulg-status-dot" aria-hidden="true" /> GRADORBIT / PRIVACY</p>
         <h1 id="privacy-heading">Your privacy, <span>made clear.</span></h1>
         <p class="ulg-lead">Plain-language summary of what this application stores and why.</p>
         <div class="ulg-hero-links">
@@ -13,35 +13,25 @@
       <div class="ulg-hero-art" aria-hidden="true">
         <div class="ulg-orbit ulg-orbit-outer" />
         <div class="ulg-orbit ulg-orbit-inner" />
-        <div class="ulg-float ulg-float-main"><span class="ulg-shield">✓</span><strong>Privacy first</strong><small>Understand how your data is used</small></div>
+        <div class="ulg-art-shadow" />
+        <div class="ulg-float ulg-float-main">
+          <span class="ulg-shield">
+            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 3.5 26 8v7.1c0 5.8-4.4 10.5-10 13.4C10.4 25.6 6 20.9 6 15.1V8l10-4.5Z" /><path d="m11.5 15.8 3 3 6-6" />
+            </svg>
+          </span>
+          <strong>Privacy first</strong><small>Understand how your data is used</small>
+        </div>
         <div class="ulg-float ulg-float-one"><span>◈</span> Your information</div>
         <div class="ulg-float ulg-float-two"><span>✓</span> Your controls</div>
       </div>
     </section>
 
-    <div class="ulg-quick-notes" aria-label="Privacy overview">
-      <div class="ulg-quick-note"><span class="ulg-quick-icon">01</span><div><strong>What you share</strong><small>Account, profile and activity</small></div></div>
-      <div class="ulg-quick-note"><span class="ulg-quick-icon">02</span><div><strong>What we don't do</strong><small>No advertiser data sales</small></div></div>
-      <div class="ulg-quick-note"><span class="ulg-quick-icon">03</span><div><strong>Your controls</strong><small>Review your profile details</small></div></div>
-    </div>
-
-    <div class="ulg-layout">
-      <aside class="ulg-sidebar" aria-label="Privacy sections">
-        <div class="ulg-sidebar-inner">
-          <p class="ulg-side-label">ON THIS PAGE</p>
-          <nav class="ulg-side-nav" aria-label="Privacy policy table of contents">
-            <a href="#privacy-stored"><span>01</span> What we store</a>
-            <a href="#privacy-never"><span>02</span> What we never do</a>
-            <a href="#privacy-controls"><span>03</span> Your controls</a>
-          </nav>
-          <div class="ulg-sidebar-help">
-            <span class="ulg-side-help-symbol" aria-hidden="true">✦</span>
-            <strong>Keep your details current</strong>
-            <p>Review the answers that help power your study-abroad experience.</p>
-            <RouterLink to="/profile">Open profile <span aria-hidden="true">→</span></RouterLink>
-          </div>
-        </div>
-      </aside>
+    <nav class="ulg-quick-notes" aria-label="Privacy overview">
+      <a class="ulg-quick-note" href="#privacy-stored"><span class="ulg-quick-icon" aria-hidden="true">01</span><span><strong>What you share</strong><small>Account, profile and activity</small></span></a>
+      <a class="ulg-quick-note" href="#privacy-never"><span class="ulg-quick-icon" aria-hidden="true">02</span><span><strong>What we don't do</strong><small>No advertiser data sales</small></span></a>
+      <a class="ulg-quick-note" href="#privacy-controls"><span class="ulg-quick-icon" aria-hidden="true">03</span><span><strong>Your controls</strong><small>Review your profile details</small></span></a>
+    </nav>
 
       <div class="ulg-content">
         <div class="ulg-intro">
@@ -80,10 +70,9 @@
           <div class="ulg-inline-action"><RouterLink to="/profile">Review your stored profile <span aria-hidden="true">↗</span></RouterLink></div>
         </section>
 
-        <div class="ulg-bottom-bar"><span>UniShortlist · Privacy</span><a href="#privacy-top">Back to top ↑</a></div>
+        <div class="ulg-bottom-bar"><span>GradOrbit · Privacy</span><a href="#privacy-top">Back to top ↑</a></div>
       </div>
-    </div>
-  </main>
+  </div>
 </template>
 
 <style src="./legal-pages.css"></style>

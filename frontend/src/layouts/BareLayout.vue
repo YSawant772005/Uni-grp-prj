@@ -13,8 +13,9 @@ const isFullWidthPage = computed(() =>
 )
 
 async function logout() {
-  await auth.logout()
-  void router.push('/')
+  const signOut = auth.logout()
+  void router.replace('/')
+  await signOut
 }
 </script>
 
@@ -24,9 +25,9 @@ async function logout() {
     <template v-if="isOnboarding">
       <header class="onboarding-header">
         <div class="onboarding-header-inner" style="width: 100% !important; max-width: none !important; margin: 0 !important; padding-inline: clamp(14px, 2.5vw, 44px) !important; box-sizing: border-box !important;">
-          <RouterLink class="onboarding-brand" to="/" aria-label="UniShortlist home">
-            <span class="onboarding-brand-icon" aria-hidden="true">U</span>
-            <span>UniShortlist</span>
+          <RouterLink class="onboarding-brand" to="/" aria-label="GradOrbit home">
+            <img class="gradorbit-mark" src="/gradorbit-icon.svg" alt="" width="38" height="38" />
+            <span class="gradorbit-wordmark">Grad<span>Orbit</span></span>
           </RouterLink>
           <span class="onboarding-header-label">Student profile setup</span>
           <nav class="onboarding-header-nav" aria-label="Profile setup navigation">

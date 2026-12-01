@@ -1,7 +1,7 @@
 """Eligibility evaluation and recommendation-run endpoints (own profile only)."""
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field as PydField
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.models import Program, User
 from app.services import eligibility as eligibility_engine
 from app.services import profiles as profile_service
 from app.services import recommendations as rec_service
+from app.services import catalog as catalog_service
 
 router = APIRouter(tags=["eligibility"])
 
@@ -31,10 +32,9 @@ async def evaluate(payload: EvaluationIn, user: User = Depends(get_current_user)
     items = []
     for pid in payload.program_ids:
         program = db.get(Program, pid)
-        if program is None or program.publication_status != "published" or not program.is_active:
+        if program is None or not catalog_service.student_visible_program(db, program):
             raise ApiError(404, "NOT_FOUND", f"Program {pid} not found.")
-        ev = eligibility_engine.evaluate_program(
-            profile, eligibility_engine.load_requirements(db, pid))
+        ev = eligibility_engine.evaluate_for_program(db, profile, pid)
         items.append({"program_id": pid, "program_name": program.canonical_name, **ev})
     return {"items": items}
 
@@ -67,8 +67,10 @@ async def get_run(run_id: uuid.UUID, user: User = Depends(get_current_user),
 
 @router.get("/recommendations/{run_id}/explanations")
 async def get_explanations(run_id: uuid.UUID, user: User = Depends(get_current_user),
-                           db: Session = Depends(get_db)):
-    return rec_service.explanations(db, user, run_id)
+                           db: Session = Depends(get_db), program_id: uuid.UUID | None = None,
+                           excluded_only: bool = False):
+    return rec_service.explanations(db, user, run_id, program_id=program_id,
+                                    excluded_only=excluded_only)
 
 
 @router.post("/recommendations/{run_id}/refresh")

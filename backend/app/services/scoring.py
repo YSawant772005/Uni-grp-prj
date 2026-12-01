@@ -12,7 +12,8 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import LivingCostFact, Program, ProgramFee
+from app.models import LivingCostFact, Program, ProgramFee, University
+from app.services import demo_details as demo
 from app.services.fx import convert
 
 DIMENSIONS = ("academic_fit", "career_fit", "affordability", "quality", "outcomes", "destination")
@@ -35,19 +36,26 @@ def estimate_program_cost(db: Session, program: Program) -> dict:
                                  ProgramFee.fee_type == "tuition",
                                  ProgramFee.amount.is_not(None))
         .order_by(ProgramFee.academic_year.desc().nulls_last(), ProgramFee.id).limit(1))
+    demo_fee = None
+    if tuition is None:
+        university = db.get(University, program.university_id)
+        demo_fee = next((fee for fee in demo.demo_fees(program, university)
+                         if fee["fee_type"] == "tuition"), None) if university else None
     # living cost via the program's campus city
     city_id = None
     if program.campus_id:
         from app.models import Campus
         campus = db.get(Campus, program.campus_id)
         city_id = campus.city_id if campus else None
-    months = program.duration_max_months or 0
+    months = program.duration_max_months or (24 if demo_fee else 0)
     years = Decimal(months) / Decimal(12) if months else None
 
     tuition_total = None
-    tuition_currency = tuition.currency if tuition else None
+    tuition_currency = tuition.currency if tuition else (demo_fee["currency"] if demo_fee else None)
     if tuition and years:
         tuition_total = (Decimal(tuition.amount) * years).quantize(Decimal("0.01"))
+    elif demo_fee and years:
+        tuition_total = (Decimal(demo_fee["amount"]) * years).quantize(Decimal("0.01"))
 
     living_total = None
     living_currency = None
@@ -66,7 +74,7 @@ def estimate_program_cost(db: Session, program: Program) -> dict:
         "tuition_period_years": float(years) if years else None,
         "living_total": living_total, "living_currency": living_currency,
         "months": months,
-        "tuition_status": tuition.status if tuition else "unavailable",
+        "tuition_status": tuition.status if tuition else (demo_fee["status"] if demo_fee else "unavailable"),
     }
 
 
@@ -92,6 +100,29 @@ def total_in_currency(db: Session, cost: dict, target_currency: str | None):
     if notes or not parts:
         return None, notes + (["no_cost_components"] if not parts else [])
     return sum(parts), []
+
+
+def demo_total_in_currency(db: Session, program: Program, university: University,
+                           target_currency: str | None, *, rates: dict | None = None):
+    """Illustrative budget total; never used by the real-programme scoring path."""
+    if not target_currency:
+        return None, ["no_budget_currency"]
+    items = demo.demo_budget_items(program, university, "base")
+    if not items:
+        return None, ["no_cost_components"]
+    details = demo.get_demo_details(university) or {}
+    currency = details.get("currency") or demo.DEFAULT_CURRENCY
+    key = (currency, target_currency)
+    if rates is not None and key in rates:
+        rate = rates[key]
+    else:
+        conversion = convert(db, 1, currency, target_currency, allow_demo_rate=True)
+        rate = conversion.rate if conversion else None
+        if rates is not None:
+            rates[key] = rate
+    if rate is None:
+        return None, [f"no_fx_rate_{currency}"]
+    return sum((amount * rate).quantize(Decimal("0.01")) for amount in items.values()), []
 
 
 def _academic(profile, program) -> tuple[float | None, str]:

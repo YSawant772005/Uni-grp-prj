@@ -133,6 +133,10 @@ export interface UniversityRef {
   country_code: string
   recognition_status: string
   city: string
+  official_website_url?: string | null
+  is_demo?: boolean
+  amenities?: string[]
+  campus_setting?: string | null
 }
 
 export interface NearestIntake {
@@ -143,11 +147,14 @@ export interface NearestIntake {
 }
 
 export interface ProgramSummary {
+  demo_department?: string | null
+  preview_only?: boolean
+  preview_notice?: string
   id: string
   name: string
   slug: string
   degree_level: string
-  field: FieldRef
+  field: FieldRef | null
   country_code: string
   duration_min_months: number
   duration_max_months: number
@@ -158,6 +165,22 @@ export interface ProgramSummary {
   nearest_intake: NearestIntake | null
   tuition_summary: MoneyCell
   data_quality: DataQuality
+  demo_note?: string | null
+  source_verification?: {
+    official_program_page_status: 'verified' | 'candidate' | 'unavailable' | 'demo_fixture'
+    program_identity_status: 'accepted' | 'unavailable' | 'demo_fixture'
+    official_program_url: string | null
+    verified_at: string | null
+    source: { source_name: string; source_url: string; retrieved_at: string; source_document_id: string } | null
+    reason: string | null
+  }
+  academic_completeness?: {
+    status: 'limited' | 'partial' | 'complete'
+    fields: Record<string, 'verified' | 'unverified' | 'unavailable'>
+    verified_count: number
+    field_count: number
+    warnings: string[]
+  }
 }
 
 export interface ProgramFee {
@@ -204,7 +227,10 @@ export interface ProgramIntake {
 }
 
 export interface ProgramDetail extends ProgramSummary {
+  official_program_url_status?: 'verified' | 'unverified_candidate' | 'general_catalogue' |
+    'dataset_record' | 'source_api' | 'identifier_resolver' | 'government_program_record' | 'unavailable' | 'demo_fixture'
   description: string | null
+  official_registry_reference?: { status: string; url: string | null }
   official_program_url: string | null
   intakes: ProgramIntake[]
   fees: ProgramFee[]
@@ -274,6 +300,7 @@ export interface EligibilityEvaluation {
   program_id: string
   program_name: string
   status: string
+  demo_note?: string | null
   requirements: EligibilityOutcome[]
   groups: { group_key: string; group_operator: string; status: string; requirement_keys: string[] }[]
   unsatisfied: string[]
@@ -282,11 +309,13 @@ export interface EligibilityEvaluation {
 }
 
 export interface RecommendationItem {
+  demo_department?: string | null
   id: string
   program_id: string
   program_name: string
   university: string
   country_code: string
+  is_demo_preview?: boolean
   tier: string | null
   eligibility_status: string
   fit_score: number | null
@@ -352,6 +381,8 @@ export interface ExplanationsResponse {
 
 export interface CompareItem {
   program_id: string
+  is_demo?: boolean
+  demo_note?: string | null
   name: string
   university: string
   country_code: string
@@ -411,6 +442,7 @@ export interface CostAssumptions {
 
 export interface CostEstimate {
   program_id: string
+  demo_note?: string | null
   scenario: string
   currency: string
   items: CostItem[]
@@ -572,11 +604,12 @@ export interface RoiScenario {
 export interface Country {
   code: string
   name: string
-  region: string
+  region: string | null
   official_study_url: string | null
   official_immigration_url: string | null
   city_count: number
   university_count: number
+  demo_university_count: number
 }
 
 export interface CityRef {
@@ -587,7 +620,7 @@ export interface CityRef {
   admin_region: string | null
 }
 
-export interface CountryDetail extends Omit<Country, 'city_count' | 'university_count'> {
+export interface CountryDetail extends Omit<Country, 'city_count' | 'university_count' | 'demo_university_count'> {
   cities: CityRef[]
   official_rules: OfficialRule[]
 }
@@ -613,6 +646,7 @@ export interface LivingCost {
   currency: string
   period: string
   effective_year: number
+  is_demo: boolean
   status: string
 }
 

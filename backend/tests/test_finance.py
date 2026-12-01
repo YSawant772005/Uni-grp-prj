@@ -8,7 +8,8 @@ import pytest
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.db.seed import run_seed
-from app.models import CostScenario, LoanScenario, Program, RoiScenario
+from app.models import CostScenario, LoanScenario, Program, RoiScenario, University
+from app.services.demo_details import build_demo_details
 from conftest import _truncate_all
 
 ONBOARDING = {
@@ -41,6 +42,24 @@ def _seeded():
     session = SessionLocal()
     _truncate_all(session)
     run_seed(session)
+    from sqlalchemy import select
+    from app.models import Field
+    university = University(
+        canonical_name="Alder Institute of Imaginary Finance",
+        slug="demo-mass-university-999997", country_code="DE",
+        external_identifiers={"demo_fixture": True, "synthetic": True,
+                              **build_demo_details(999997, "DE")},
+    )
+    session.add(university)
+    session.flush()
+    session.add(Program(
+        university_id=university.id, country_code="DE",
+        canonical_name="Master of Science in Fictional Finance — SYNTHETIC DEMO",
+        slug="demo-mass-prog-999997-finance", degree_level="masters",
+        field_id=session.scalar(select(Field.id).where(Field.key == "finance")),
+        publication_status="published", is_active=True,
+    ))
+    session.commit()
     yield session
     session.close()
 
@@ -59,7 +78,7 @@ def _register(client):
 
 
 def _programs(db, slug=None):
-    q = db.query(Program)
+    q = db.query(Program).filter(Program.slug.like("demo-mass-prog-%"))
     if slug:
         q = q.filter(Program.slug == slug)
     return q.order_by(Program.id).all()
@@ -72,21 +91,18 @@ class TestCostEstimates:
         r = client.post("/api/v1/cost-estimates", json={"program_id": pid, "scenario": "base"})
         assert r.status_code == 200
 
-    def test_totals_reconcile_and_unknown_components_never_zero(self, db, client):
+    def test_demo_totals_reconcile_and_all_components_are_unverified(self, db, client):
         client.cookies.clear()
         pid = str(_programs(db)[0].id)
         body = client.post("/api/v1/cost-estimates",
                            json={"program_id": pid, "scenario": "base"}).json()
         known = [i for i in body["items"] if i["amount"] is not None]
         unknown = [i for i in body["items"] if i["amount"] is None]
-        assert known and unknown, "seeded estimate mixes known and unavailable components"
+        assert known and not unknown, "demo provides an illustrative amount for every component"
         assert body["total"] == pytest.approx(sum(float(i["amount"]) for i in known))
-        for item in unknown:
-            assert item["amount"] is None and item["status"] == "unavailable"
-            assert "zero" in item["note"]  # explicitly excluded, not counted as zero
-        assert any(w.startswith("components_unavailable:") for w in body["data_warnings"])
+        assert "fictional_demo_estimate_unverified" in body["data_warnings"]
         for item in known:
-            assert item["currency"] and item["period"] and item["status"] != "unavailable"
+            assert item["currency"] and item["period"] and item["status"] == "unverified"
 
     def test_scenarios_ordered_low_base_high(self, db, client):
         client.cookies.clear()
@@ -94,6 +110,8 @@ class TestCostEstimates:
         r = client.get(f"/api/v1/programs/{pid}/cost-estimates")
         totals = {s: r.json()["scenarios"][s]["total"] for s in ("low", "base", "high")}
         assert totals["low"] < totals["base"] < totals["high"]
+        assert r.json()["scenarios"]["base"]["data_warnings"]
+        assert r.json()["scenarios"]["base"]["total_status"] == "unverified"
 
     def test_converts_with_rate_date_and_source(self, db, client):
         client.cookies.clear()
@@ -103,7 +121,7 @@ class TestCostEstimates:
         converted = [i for i in body["items"] if i.get("converted_from")]
         assert converted, "EUR fees must convert to the requested USD target"
         for item in converted:
-            assert item["currency"] == "USD" and item["status"] == "estimated"
+            assert item["currency"] == "USD" and item["status"] == "unverified"
             assert item["rate"]["value"] and item["rate"]["date"] and item["rate"]["source"]
             assert item["converted_from"] == "EUR"
 
@@ -131,7 +149,15 @@ class TestCostEstimates:
         assert scenario.total_amount is not None
         assert all(i.currency and i.period and i.status for i in scenario.items), \
             "persisted items keep currency/period/status (null period falls back to 'other')"
-        assert any(i.status == "unavailable" for i in scenario.items)
+        assert all(i.status == "unverified" for i in scenario.items)
+
+    def test_missing_reference_rate_has_demo_only_fallback(self, db, client):
+        pid = str(_programs(db)[0].id)
+        body = client.post("/api/v1/cost-estimates",
+                           json={"program_id": pid, "currency": "AFN"}).json()
+        assert body["total"] > 0 and body["total_status"] == "unverified"
+        assert all(item["currency"] == "AFN" and "Fictional demo" in item["rate"]["source"]
+                   and item["rate"]["date"] is None for item in body["items"])
 
 
 class TestScholarshipsAndFunding:
@@ -323,10 +349,20 @@ class TestDestinationsAndOutcomes:
         countries = client.get("/api/v1/destinations/countries").json()["items"]
         assert len(countries) >= 7
         assert all(c["code"] and c["name"] for c in countries)
-        # at least the programme countries carry universities
-        assert any(c["university_count"] >= 1 for c in countries)
+        germany = next(c for c in countries if c["code"] == "DE")
+        institutions = db.query(University).filter_by(country_code="DE").all()
+        assert germany["university_count"] == len(institutions)
+        assert germany["demo_university_count"] == sum(
+            bool((university.external_identifiers or {}).get("demo_fixture"))
+            for university in institutions
+        ) > 0
         detail = client.get("/api/v1/destinations/countries/DE").json()
         assert detail["cities"] and detail["official_study_url"]
+        assert germany["city_count"] == len(detail["cities"])
+        afghanistan = client.get("/api/v1/destinations/countries/AF").json()
+        assert afghanistan["name"] == "Afghanistan"
+        assert afghanistan["official_study_url"] is None
+        assert afghanistan["official_rules"] == []
         rules = detail["official_rules"]
         assert rules, "seeded visa/work rules for Germany"
         for rule in rules:
@@ -344,6 +380,7 @@ class TestDestinationsAndOutcomes:
             assert cost["min"] <= cost["typical"] <= cost["max"]
             assert cost["currency"] and cost["period"] == "month"
             assert cost["status"] == "estimated"
+            assert cost["is_demo"] is True
         assert client.get(f"/api/v1/destinations/cities/{uuid.uuid4()}").status_code == 404
 
     def test_rules_index_with_filters(self, db, client):

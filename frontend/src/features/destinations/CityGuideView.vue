@@ -28,6 +28,7 @@ watch(cityRef, (ref) => {
   if (ref) void cityState.run()
 })
 const city = computed(() => cityState.data.value)
+const hasDemoCosts = computed(() => city.value?.living_costs.some((cost) => cost.is_demo) ?? false)
 
 /** Living costs older than the current calendar year carry a staleness warning. */
 const stale = computed(() => {
@@ -63,15 +64,17 @@ const stale = computed(() => {
         <div class="row-between">
           <h2 style="margin: 0">Living costs</h2>
           <div class="row">
-            <StatusBadge v-if="city.living_cost_year" :status="stale ? 'stale' : 'fresh'" />
+            <StatusBadge v-if="city.living_cost_year && !hasDemoCosts" :status="stale ? 'stale' : 'fresh'" />
             <span v-if="city.living_cost_year" class="small muted">
               reference year {{ city.living_cost_year }}
             </span>
           </div>
         </div>
-        <div v-if="stale" class="banner banner-warn" style="margin-top: 8px" role="status">
-          These figures are from {{ city.living_cost_year }} - treat them as a floor for budgeting
-          and check current rents before committing.
+        <div v-if="hasDemoCosts" class="banner banner-warn" style="margin-top: 8px">
+          Rows marked “Fictional sample” are demo data, not estimates of real prices. Don’t use them to set a budget.
+        </div>
+        <div v-else-if="stale" class="banner banner-warn" style="margin-top: 8px">
+          These figures are from {{ city.living_cost_year }}. Check current rents and prices before setting a budget.
         </div>
         <div v-if="city.living_costs.length" class="table-wrap" style="margin-top: 10px">
           <table class="data">
@@ -92,21 +95,23 @@ const stale = computed(() => {
                 <td><strong>{{ formatMoney(cost.typical, cost.currency) }}</strong></td>
                 <td>{{ formatMoney(cost.max, cost.currency) }}</td>
                 <td class="small">{{ humanize(cost.period) }} ({{ cost.effective_year }})</td>
-                <td><StatusBadge :status="cost.status" /></td>
+                <td>
+                  <span v-if="cost.is_demo" class="badge badge-neutral">Fictional sample</span>
+                  <StatusBadge v-else :status="cost.status" />
+                </td>
               </tr>
             </tbody>
           </table>
         </div>
         <p v-else class="muted">No living-cost data recorded for this city yet.</p>
         <p class="small muted" style="margin: 10px 0 0">
-          Ranges are indicative monthly costs for a student - your actual spend depends on
-          lifestyle and housing choices. Use these in the
-          <RouterLink to="/finance">cost estimator</RouterLink>, not as a quote.
+          Check current prices with your university and local providers before using the
+          <RouterLink to="/finance">cost estimator</RouterLink>.
         </p>
       </section>
 
       <section class="card">
-        <h2>Programs in {{ city.name }}</h2>
+        <h2>Programmes in {{ countryCode }}</h2>
         <RouterLink class="btn btn-sm" :to="`/discover?country=${countryCode}`">
           Browse {{ countryCode }} programs
         </RouterLink>

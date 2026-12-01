@@ -10,6 +10,8 @@ import { humanize } from '../../utils/format'
 import AsyncState from '../../components/AsyncState.vue'
 import MoneyCell from '../../components/MoneyCell.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
+import WorkspaceHero from '../../components/WorkspaceHero.vue'
+import { withoutDemoSuffix } from '../../utils/programmeDisplay'
 import { COMPARE_LIMIT } from '../../stores/compare'
 import type { CompareItem } from '../../types/api'
 
@@ -24,7 +26,9 @@ watch(
   (raw) => {
     if (typeof raw !== 'string' || !raw) return
     const ids = raw.split(',').map((s) => s.trim()).filter(Boolean)
-    if (ids.length) compare.setEntries(ids.map((id) => ({ id })))
+    if (ids.length && ids.join(',') !== compare.ids.join(',')) {
+      compare.setEntries(ids.map((id) => compare.entries.find((entry) => entry.id === id) ?? { id }))
+    }
   },
   { immediate: true },
 )
@@ -38,7 +42,7 @@ const results = useAsync(
 
 watch(selectedIds, (ids) => {
   void router.replace({ query: ids.length ? { ids: ids.join(',') } : {} })
-  if (ids.length >= 2) void results.run()
+  void results.run()
 })
 
 const items = computed<CompareItem[]>(() => results.data.value?.items ?? [])
@@ -103,7 +107,7 @@ const rows: Row[] = [
   },
   {
     label: 'Requirements (published)',
-    render: (i) => `${i.requirements_total} total, ${i.requirements_unverified} unverified`,
+    render: (i) => i.is_demo ? 'No verified requirements (fictional demo)' : `${i.requirements_total} total, ${i.requirements_unverified} unverified`,
   },
   { label: 'Recognition', render: (i) => humanize(i.recognition_status) },
   {
@@ -118,25 +122,21 @@ const rows: Row[] = [
 </script>
 
 <template>
-  <div class="stack">
-    <div>
-      <h1>Compare programs</h1>
-      <p class="muted small" style="margin: 0">
-        Up to {{ COMPARE_LIMIT }} programmes, aligned attribute-by-attribute. Missing or incomparable
-        values are labelled - never shown as zero. Cost figures keep their currency and period; check
-        the basis before comparing across countries.
-      </p>
-    </div>
+  <div class="stack compare-workspace">
+    <WorkspaceHero eyebrow="Decision tools" title="Compare programmes" description="See tuition, deadlines and requirements side by side. Costs stay in their original currency and period; missing values are never shown as zero.">
+      <template #meta><span>{{ selectedIds.length }} of {{ COMPARE_LIMIT }} selected</span></template>
+      <template #actions><RouterLink to="/saved" class="btn">Open saved programmes →</RouterLink></template>
+    </WorkspaceHero>
 
     <!-- tray controls -->
-    <section class="card">
+    <section class="compare-selection-panel" aria-label="Selected programmes">
       <div class="row-between">
-        <strong>{{ selectedIds.length }} of {{ COMPARE_LIMIT }} selected</strong>
+        <h2>Selected programmes</h2>
         <button v-if="selectedIds.length" class="btn btn-sm" type="button" @click="compare.clear()">
           Clear all
         </button>
       </div>
-      <ul class="row" style="list-style: none; padding: 0; margin: 8px 0 0">
+      <ul v-if="compare.entries.length" class="row compare-selection">
         <li v-for="entry in compare.entries" :key="entry.id" class="chip badge badge-neutral">
           {{ entry.label ?? `Program ${entry.id.slice(0, 8)}…` }}
           <button
@@ -149,14 +149,18 @@ const rows: Row[] = [
           </button>
         </li>
       </ul>
-      <p v-if="tooFew" class="small muted" style="margin: 8px 0 0">
-        Select at least two programmes to compare -
-        <RouterLink to="/discover">add them from discovery</RouterLink> or your
-        <RouterLink to="/saved">saved list</RouterLink>.
-      </p>
+      <div v-if="tooFew" class="compare-start">
+        <div class="compare-start-icon" aria-hidden="true">⇄</div>
+        <div>
+          <h3>{{ selectedIds.length ? 'Add one more programme' : 'Start with two programmes' }}</h3>
+          <p>Use the Compare button on a programme card. You can compare up to {{ COMPARE_LIMIT }} together.</p>
+        </div>
+        <RouterLink to="/discover" class="btn btn-primary">Explore programmes →</RouterLink>
+      </div>
     </section>
 
     <AsyncState
+      v-if="!tooFew"
       :loading="results.loading.value"
       :error="results.error.value"
       :empty="!items.length"
@@ -166,13 +170,14 @@ const rows: Row[] = [
       @retry="results.run"
     >
       <div v-if="items.length" class="stack">
-        <div class="table-wrap">
+        <div class="table-wrap compare-table" tabindex="0" role="region" aria-label="Programme comparison">
           <table class="data">
             <thead>
               <tr>
                 <th scope="col">Attribute</th>
                 <th v-for="item in items" :key="item.program_id" scope="col">
-                  <RouterLink :to="`/programs/${item.program_id}`">{{ item.name }}</RouterLink>
+                  <RouterLink :to="`/programs/${item.program_id}${item.is_demo ? '?demo=1' : ''}`">{{ item.is_demo ? withoutDemoSuffix(item.name) : item.name }}</RouterLink>
+                  <small v-if="item.is_demo" class="small muted">Fictional demo · costs and eligibility are unverified</small>
                 </th>
               </tr>
             </thead>
@@ -244,3 +249,23 @@ const rows: Row[] = [
     </section>
   </div>
 </template>
+
+<style scoped>
+.compare-workspace { width: min(100%, 1480px); margin-inline: auto; gap: 19px; }
+.compare-selection-panel, .compare-table { padding: clamp(15px, 2vw, 24px); border: 1px solid #d7e7df; border-radius: 16px; background: #fff; }
+.compare-selection-panel { display: grid; gap: 12px; }
+.compare-selection-panel h2 { margin: 0; font-size: 1rem; }
+.compare-selection { list-style: none; padding: 0; margin: 10px 0 0; }
+.compare-selection li { white-space: normal; overflow-wrap: anywhere; }
+.compare-start { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; padding: 15px; border: 1px dashed #c8e3d4; border-radius: 11px; background: #f3faf6; }
+.compare-start-icon { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border-radius: 11px; background: #dff3e8; color: #14664c; font-size: 1.4rem; font-weight: 780; }
+.compare-start > div:nth-child(2) { flex: 1 1 220px; }
+.compare-start h3 { margin: 0 0 3px; font-size: .96rem; }
+.compare-start p { margin: 0; color: #4f6e61; font-size: .81rem; }
+.compare-table { padding: 0; overflow-x: auto; }
+.compare-table th, .compare-table td { min-width: 145px; vertical-align: top; }
+.compare-table thead th { min-width: 175px; background: #edf7f1; }
+.compare-table thead small { display: block; margin-top: 5px; }
+.compare-table tbody tr:nth-child(even) td { background: #f8fbf9; }
+.compare-table th:first-child { position: sticky; inset-inline-start: 0; }
+</style>

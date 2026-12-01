@@ -6,6 +6,7 @@ import { useAsync } from '../../composables/useAsync'
 import { useUiStore } from '../../stores/ui'
 import { formatMoney, formatDateTime } from '../../utils/format'
 import AsyncState from '../../components/AsyncState.vue'
+import PlanningHero from '../../components/PlanningHero.vue'
 import StatusBadge from '../../components/StatusBadge.vue'
 import type { LoanScenario } from '../../types/api'
 
@@ -117,28 +118,28 @@ const schedulePreview = computed(() => (scheduleOpen.value ? schedule.value : sc
 </script>
 
 <template>
-  <div class="stack">
-    <div>
-      <h1>Loan scenarios</h1>
-      <p class="muted small" style="margin: 0">
-        Illustrative amortization for education loans: EMI, moratorium handling and full monthly
-        schedule. This is not financial advice and approval is never guaranteed - the numbers assume
-        a fixed rate for the full tenure.
-      </p>
-    </div>
+  <div class="planning-workspace">
+    <PlanningHero
+      variant="loan"
+      title="Loan scenarios"
+      description="See how a fixed-rate education loan could affect your monthly payment, total interest, and repayment schedule."
+      :tags="['Monthly payment', 'Repayment pause', 'Saved scenarios']"
+    />
 
-    <div class="grid-2">
+    <div class="planning-split planning-enter">
       <!-- form -->
-      <section class="card">
+      <section class="card planning-panel">
+        <span class="planning-kicker">Scenario builder</span>
         <h2>Loan inputs</h2>
+        <p class="planning-help">Use the amount, rate, and term you want to compare. You can save more than one scenario.</p>
         <div v-if="serverError" class="error-summary" role="alert">{{ serverError }}</div>
-        <div class="field">
-          <label for="loan-name">Scenario name <span class="muted">(optional)</span></label>
-          <input id="loan-name" v-model="form.name" type="text" placeholder="SBI education loan" />
-        </div>
-        <div class="grid-2">
+        <div class="planning-fields planning-fields--pairs">
+          <div class="field planning-field-wide">
+            <label for="loan-name">Scenario name <span class="muted">(optional)</span></label>
+            <input id="loan-name" v-model="form.name" type="text" placeholder="e.g. My education loan" />
+          </div>
           <div class="field">
-            <label for="loan-principal">Principal <span class="muted">(required)</span></label>
+            <label for="loan-principal">Loan amount <span class="muted">(required)</span></label>
             <input id="loan-principal" v-model="form.principal_amount" type="number" min="1" step="any" :aria-invalid="Boolean(fieldErrors.principal_amount)" />
             <span v-if="fieldErrors.principal_amount" class="field-error">{{ fieldErrors.principal_amount }}</span>
           </div>
@@ -148,49 +149,48 @@ const schedulePreview = computed(() => (scheduleOpen.value ? schedule.value : sc
               <option v-for="code in ['INR', 'USD', 'EUR', 'GBP', 'AUD', 'CAD']" :key="code" :value="code">{{ code }}</option>
             </select>
           </div>
-        </div>
-        <div class="grid-2">
           <div class="field">
             <label for="loan-rate">Annual interest rate (%) <span class="muted">(required)</span></label>
             <input id="loan-rate" v-model="form.annual_interest_rate" type="number" min="0" max="100" step="0.05" :aria-invalid="Boolean(fieldErrors.annual_interest_rate)" />
             <span v-if="fieldErrors.annual_interest_rate" class="field-error">{{ fieldErrors.annual_interest_rate }}</span>
           </div>
           <div class="field">
-            <label for="loan-tenure">Tenure (months) <span class="muted">(required)</span></label>
+            <label for="loan-tenure">Loan term (months) <span class="muted">(required)</span></label>
             <input id="loan-tenure" v-model="form.tenure_months" type="number" min="1" max="480" :aria-invalid="Boolean(fieldErrors.tenure_months)" />
             <span v-if="fieldErrors.tenure_months" class="field-error">{{ fieldErrors.tenure_months }}</span>
           </div>
-        </div>
-        <div class="grid-2">
           <div class="field">
-            <label for="loan-moratorium">Moratorium (months)</label>
+            <label for="loan-moratorium">Repayment pause (months)</label>
             <input id="loan-moratorium" v-model="form.moratorium_months" type="number" min="0" :aria-invalid="Boolean(fieldErrors.moratorium_months)" />
             <span v-if="fieldErrors.moratorium_months" class="field-error">{{ fieldErrors.moratorium_months }}</span>
           </div>
-          <div class="field">
-            <label for="loan-moratorium-mode">Interest during moratorium</label>
+          <div class="field planning-field-wide">
+            <label for="loan-moratorium-mode">Interest during the repayment pause</label>
             <select id="loan-moratorium-mode" v-model="form.interest_during_moratorium">
               <option v-for="[value, label] in MORATORIUM_MODES" :key="value" :value="value">{{ label }}</option>
             </select>
           </div>
         </div>
-        <button class="btn btn-primary" type="button" :disabled="pending" @click="calculate()">
-          {{ pending ? 'Computing…' : 'Compute scenario' }}
-        </button>
-        <p class="small muted" style="margin: 8px 0 0">
-          Scenarios are saved to your account so you can revisit them from any device.
-        </p>
+        <div class="planning-actions">
+          <button class="btn btn-primary" type="button" :disabled="pending" @click="calculate()">
+            {{ pending ? 'Computing…' : 'Compute scenario' }}
+          </button>
+          <p class="small muted">Saves the scenario to your account.</p>
+        </div>
       </section>
 
       <!-- results -->
-      <section v-if="result" class="card">
+      <section v-if="result" class="card planning-panel planning-panel--metric planning-table planning-enter">
+        <span class="planning-kicker">Repayment snapshot</span>
         <div class="row-between">
           <h2 style="margin: 0">{{ result.name }}</h2>
           <StatusBadge status="estimated" label="illustrative" />
         </div>
+        <div class="planning-amount">
+          <span class="small muted">Estimated monthly payment (EMI)</span>
+          <strong>{{ formatMoney(result.results.emi, result.inputs.currency) }}</strong>
+        </div>
         <dl class="kv" style="margin-top: 10px">
-          <dt>EMI</dt>
-          <dd><strong>{{ formatMoney(result.results.emi, result.inputs.currency) }}</strong> / month</dd>
           <dt>Repayment months</dt>
           <dd>{{ result.results.repayment_months }}</dd>
           <dt>Principal after moratorium</dt>
@@ -243,10 +243,21 @@ const schedulePreview = computed(() => (scheduleOpen.value ? schedule.value : sc
           {{ formatMoney(result.results.total_payable, result.inputs.currency) }} total.
         </p>
       </section>
+      <aside v-else class="card planning-panel planning-panel--tint">
+        <span class="planning-kicker">What you’ll see</span>
+        <h2>From loan amount to monthly payment</h2>
+        <p class="planning-help">The breakdown appears here after you compute a scenario.</p>
+        <ol class="planning-steps">
+          <li><strong>Monthly payment</strong><span>See the estimated instalment once regular repayments begin.</span></li>
+          <li><strong>Total interest and repayment</strong><span>Check how a repayment pause could change the total you pay.</span></li>
+          <li><strong>Month-by-month schedule</strong><span>Track interest, principal, and the balance over time.</span></li>
+        </ol>
+      </aside>
     </div>
 
     <!-- saved scenarios -->
-    <section class="stack">
+    <section class="card planning-panel stack">
+      <span class="planning-kicker">Your workspace</span>
       <h2>Saved scenarios</h2>
       <AsyncState
         :loading="saved.loading.value"
@@ -257,7 +268,7 @@ const schedulePreview = computed(() => (scheduleOpen.value ? schedule.value : sc
         @retry="saved.run"
       >
         <div v-if="saved.data.value?.items.length" class="stack-sm">
-          <div v-for="scenario in saved.data.value.items" :key="scenario.id" class="card row-between">
+          <div v-for="scenario in saved.data.value.items" :key="scenario.id" class="card row-between planning-lift">
             <div>
               <strong>{{ scenario.name }}</strong>
               <div class="small muted">
@@ -278,9 +289,8 @@ const schedulePreview = computed(() => (scheduleOpen.value ? schedule.value : sc
       </AsyncState>
     </section>
 
-    <p class="small muted">
-      Loan approval, final rates and fees are decided by the lender - treat every number here as an
-      estimate to compare options, not a quote. Verify the final terms on the official lender portal.
-    </p>
+    <div class="planning-note">
+      <p><strong>Illustration, not financial advice.</strong> The model assumes a fixed rate. Your lender decides approval, rates, and fees; verify the final terms before borrowing.</p>
+    </div>
   </div>
 </template>

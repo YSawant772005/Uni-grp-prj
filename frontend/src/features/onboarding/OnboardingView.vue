@@ -13,6 +13,7 @@ import { branchesForCurrentDegree } from '../../data/currentDegreeBranches'
 import { canonicalCurrentDegree, isCurrentDegreeTitle } from '../../data/currentDegreeTitles'
 import MasterProgramSearch from '../../components/MasterProgramSearch.vue'
 import SpecializationSearch from '../../components/SpecializationSearch.vue'
+import SearchableFilter from '../../components/SearchableFilter.vue'
 import { specializationsForMaster } from '../../data/masterSpecializations'
 import { isMasterDegreeTitle } from '../../data/masterDegreeTitles'
 import { useAuthStore } from '../../stores/auth'
@@ -78,6 +79,10 @@ const INTAKE_TERM_OPTIONS = [
   { value: 'summer', label: 'Summer' },
   { value: 'other', label: 'Not sure' },
 ]
+const POSTGRAD_DEGREE_OPTIONS = [
+  { value: 'masters', label: "Master's degree (MA, MSc, MBA, MEng, MTech and other Master's)" },
+  { value: 'phd', label: 'PhD / Doctoral programme' },
+]
 const RISK_OPTIONS = [
   { value: 'conservative', label: 'Conservative — favor safer-fit programs' },
   { value: 'balanced', label: 'Balanced — a mix of program types' },
@@ -140,11 +145,22 @@ const draftKey = computed(() => `uni.onboarding.five-step.${auth.user?.id ?? 'gu
 // Selected named Master's degree is browser-only until a dedicated API field exists.
 const desiredProgramKey = computed(() => `uni.onboarding.desired-program.${auth.user?.id ?? 'guest'}`)
 const desiredProgram = ref('')
+const postgraduateFieldOptions = ref<{ value: string; label: string }[]>([])
+const postgraduateFieldsError = ref('')
+const selectedPostgraduateLevel = computed({
+  get: () => draft.intended_degree_level,
+  set: (level: string) => {
+    if (level === draft.intended_degree_level) return
+    draft.intended_degree_level = level
+    draft.field = ''
+    if (level === 'phd') desiredProgram.value = ''
+  },
+})
 watch(desiredProgram, (value) => {
   try { localStorage.setItem(desiredProgramKey.value, value) } catch { /* storage unavailable */ }
   // Changing the named Master’s degree clears an unrelated field, preventing
   // an accidental mismatched study choice being submitted to the backend.
-  if (draft.field && !specializationsForMaster(value).some((option) => option.value === draft.field)) {
+  if (draft.intended_degree_level === 'masters' && draft.field && !specializationsForMaster(value).some((option) => option.value === draft.field)) {
     draft.field = ''
   }
   errors.value.field = ''
@@ -231,10 +247,15 @@ async function initialize() {
     if (isApiError(e) && e.status !== 404) formError.value = e.message
   }
   if (localDraft) Object.assign(draft, localDraft)
-  // UniShortlist currently targets Master's programs. This is the program level,
-  // not the individual qualification title entered in the searchable field.
-  draft.intended_degree_level = 'masters'
-  try { desiredProgram.value = serverDegreeTitle || localStorage.getItem(desiredProgramKey.value) || '' } catch { /* unavailable storage */ }
+  if (!['masters', 'phd'].includes(draft.intended_degree_level)) draft.intended_degree_level = 'masters'
+  try { desiredProgram.value = draft.intended_degree_level === 'masters'
+    ? (serverDegreeTitle || localStorage.getItem(desiredProgramKey.value) || '') : '' } catch { /* unavailable storage */ }
+  try {
+    const data = await catalog.fields()
+    postgraduateFieldOptions.value = data.items.map((field) => ({ value: field.key, label: field.display_name }))
+  } catch {
+    postgraduateFieldsError.value = 'Study fields could not be loaded. Please refresh to retry.'
+  }
   if (!Array.isArray(draft.countries)) draft.countries = []
   try {
     countries.value = (await catalog.countries()).items
@@ -272,9 +293,13 @@ function validateStep(index: number): boolean {
     if (!draft.institution_name.trim()) invalid('institution_name', 'Enter your college or university.')
     if (!draft.graduation_status) invalid('graduation_status', 'Select graduation status.')
     if (!draft.intended_degree_level) invalid('intended_degree_level', 'Select a degree level.')
-    if (!isMasterDegreeTitle(desiredProgram.value)) errors.value.desired_program = "Choose a Master's degree title from the list."
-    if (!draft.field || !specializationsForMaster(desiredProgram.value).some((item) => item.value === draft.field)) {
-      invalid('field', 'Choose a specialization related to your selected Master’s degree.')
+    if (draft.intended_degree_level === 'masters') {
+      if (!isMasterDegreeTitle(desiredProgram.value)) errors.value.desired_program = "Choose a Master's degree title from the list."
+      if (!draft.field || !specializationsForMaster(desiredProgram.value).some((item) => item.value === draft.field)) {
+        invalid('field', 'Choose a specialization related to your selected Master’s degree.')
+      }
+    } else if (!draft.field || !postgraduateFieldOptions.value.some((item) => item.value === draft.field)) {
+      invalid('field', 'Select a PhD research field from the study-field directory.')
     }
   }
   if (index === 2) {
@@ -305,7 +330,9 @@ function stagePayload(index: number): Partial<Profile> & { field?: string } {
   }
   if (index === 1) return {
     institution_name: draft.institution_name.trim(), graduation_status: draft.graduation_status,
-    intended_degree_level: draft.intended_degree_level, desired_degree_title: desiredProgram.value, field: draft.field,
+    intended_degree_level: draft.intended_degree_level,
+    desired_degree_title: draft.intended_degree_level === 'masters' ? desiredProgram.value : null,
+    field: draft.field,
   }
   if (index === 2) {
     const other_test_scores: Record<string, number> = {}
@@ -355,7 +382,9 @@ function back() {
 }
 function fullPayload() {
   return {
-    intended_degree_level: draft.intended_degree_level, desired_degree_title: desiredProgram.value, field: draft.field,
+    intended_degree_level: draft.intended_degree_level,
+    desired_degree_title: draft.intended_degree_level === 'masters' ? desiredProgram.value : null,
+    field: draft.field,
     country_preferences: draft.countries.map((c, i) => ({ ...c, preference_rank: i + 1 })),
     academic_degree: draft.academic_degree, academic_major: draft.academic_major,
     institution_name: draft.institution_name.trim(), grade_system: draft.grade_system,
@@ -386,7 +415,7 @@ async function finish() {
         career_goal: [draft.career_goal.trim(), draft.industry.trim() ? `Industry: ${draft.industry.trim()}` : ''].filter(Boolean).join('\n') || null,
         other_test_scores: Object.keys(other_test_scores).length ? other_test_scores : null,
       })
-    } catch (optionalError) {
+    } catch {
       ui.push('Your required profile is saved, but some optional details could not be saved. You can update them later.', 'error')
     }
     try { localStorage.removeItem(draftKey.value) } catch { /* no storage */ }
@@ -479,13 +508,19 @@ async function finish() {
                   <p class="form-description">Your qualifications help us check published entry requirements.</p>
                   <div class="form-field"><label for="institution">College / University <b>*</b></label><CollegeUniversitySearch id="institution" v-model="draft.institution_name" /><small v-if="errors.institution_name" class="input-error">{{ errors.institution_name }}</small></div>
                   <div class="form-row"><div class="form-field"><label for="grad-status">Graduation Status <b>*</b></label><ProfileDropdown id="grad-status" v-model="draft.graduation_status" :options="GRAD_STATUS_OPTIONS" placeholder="Select status" :invalid="Boolean(errors.graduation_status)" /><small v-if="errors.graduation_status" class="input-error">{{ errors.graduation_status }}</small></div>
-                  <div class="form-field"><label for="degree-level">Qualification level</label><input id="degree-level" value="Master's degree" readonly class="readonly-input" /><small class="field-note">This platform focuses on Master's-level programs.</small></div></div>
-                  <div class="form-field">
+                  <div class="form-field"><label for="degree-level">Qualification level <b>*</b></label><ProfileDropdown id="degree-level" v-model="selectedPostgraduateLevel" :options="POSTGRAD_DEGREE_OPTIONS" placeholder="Select postgraduate qualification" /><small class="field-note">Only Master's and PhD programmes are shown in Discover and shortlists.</small></div></div>
+                  <div v-if="draft.intended_degree_level === 'masters'" class="form-field">
                     <label for="desired-program">Desired Master's Degree <b>*</b></label>
                     <MasterProgramSearch id="desired-program" v-model="desiredProgram" />
                     <small v-if="errors.desired_program" class="input-error">{{ errors.desired_program }}</small><small v-else class="field-note">Select one of the 98 named Master’s degree titles. Available specializations will update automatically.</small>
                   </div>
-                  <div class="form-field"><label for="study-field">Intended Field of Study / Specialization <b>*</b></label><SpecializationSearch id="study-field" v-model="draft.field" :degree-title="desiredProgram" :invalid="Boolean(errors.field)" /><small v-if="errors.field" class="input-error">{{ errors.field }}</small><small v-else class="field-note">Search specializations relevant to the selected Master’s degree. Options are examples; university offerings may differ.</small></div>
+                  <div class="form-field"><label for="study-field">Intended Field of Study / Specialization <b>*</b></label>
+                    <SpecializationSearch v-if="draft.intended_degree_level === 'masters'" id="study-field" v-model="draft.field" :degree-title="desiredProgram" :invalid="Boolean(errors.field)" />
+                    <SearchableFilter v-else id="study-field" v-model="draft.field" :options="postgraduateFieldOptions" any-label="Choose a PhD research field" search-placeholder="Search PhD research fields..." empty-message="No fields match" />
+                    <small v-if="errors.field" class="input-error">{{ errors.field }}</small>
+                    <small v-else-if="postgraduateFieldsError && draft.intended_degree_level === 'phd'" class="input-error">{{ postgraduateFieldsError }}</small>
+                    <small v-else class="field-note">Only real published postgraduate programmes matching this field will appear in your shortlist.</small>
+                  </div>
                 </template>
 
                 <template v-if="currentStep === 2">

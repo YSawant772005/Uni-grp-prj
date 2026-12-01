@@ -58,17 +58,16 @@ class TestForeignKeys:
 
 
 class TestUniqueness:
-    def test_program_identity_unique(self, db):
+    def test_program_title_and_slug_are_not_source_identity(self, db):
         program = _first_program(db)
-        db.add(
-            Program(
-                university_id=program.university_id, country_code=program.country_code,
-                canonical_name=program.canonical_name, slug=program.slug,
-                degree_level=program.degree_level,
-            )
+        duplicate_title = Program(
+            university_id=program.university_id, country_code=program.country_code,
+            canonical_name=program.canonical_name, slug=program.slug,
+            degree_level=program.degree_level,
         )
-        with pytest.raises(IntegrityError):
-            db.flush()
+        db.add(duplicate_title)
+        db.flush()
+        assert duplicate_title.id != program.id
         db.rollback()
 
     def test_user_email_unique(self, db, make_user):

@@ -6,13 +6,13 @@ const year = new Date().getFullYear()
 </script>
 
 <template>
-  <footer class="site-footer" aria-label="UniShortlist footer">
+  <footer class="site-footer" aria-label="GradOrbit footer">
     <div class="footer-content">
       <div class="footer-grid">
         <div class="footer-about">
-          <RouterLink class="footer-brand" to="/" aria-label="UniShortlist home">
-            <span class="footer-mark" aria-hidden="true">U</span>
-            <span>UniShortlist</span>
+          <RouterLink class="footer-brand" to="/" aria-label="GradOrbit home">
+            <img class="gradorbit-mark" src="/gradorbit-icon.svg" alt="" width="40" height="40" />
+            <span class="gradorbit-wordmark">Grad<span>Orbit</span></span>
           </RouterLink>
           <p class="footer-description">
             Find Master's programs that fit your goals, compare the details, and make informed
@@ -21,7 +21,7 @@ const year = new Date().getFullYear()
           <div class="footer-trust"><span class="footer-trust-icon" aria-hidden="true">✓</span> Built for clarity, not promises</div>
         </div>
 
-        <nav class="footer-section" aria-label="Explore UniShortlist">
+        <nav class="footer-section" aria-label="Explore GradOrbit">
           <h2>Explore</h2>
           <RouterLink to="/discover">Find universities</RouterLink>
           <RouterLink to="/compare">Compare programs</RouterLink>
@@ -55,14 +55,14 @@ const year = new Date().getFullYear()
       <div class="footer-disclaimer">
         <span class="footer-info-icon" aria-hidden="true">i</span>
         <p>
-          UniShortlist provides guidance, not guarantees of admission, scholarships, visas,
+          GradOrbit provides guidance, not guarantees of admission, scholarships, visas,
           employment or financial outcomes. Information may be verified, estimated, stale or
           unavailable—check the source and status before deciding.
         </p>
       </div>
 
       <div class="footer-bottom">
-        <span>© {{ year }} UniShortlist. All rights reserved.</span>
+        <span>© {{ year }} GradOrbit. All rights reserved.</span>
         <span class="footer-bottom-links">
           <RouterLink to="/privacy">Privacy</RouterLink>
           <span class="footer-separator" aria-hidden="true">·</span>

@@ -95,7 +95,7 @@ const canRetry = (status: string) => status === 'failed' || status === 'cancelle
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack admin-module">
     <div>
       <h1>Ingestion jobs</h1>
       <p class="muted small" style="margin: 0">

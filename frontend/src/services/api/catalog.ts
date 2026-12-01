@@ -34,12 +34,18 @@ export interface ProgramQuery {
   page_size?: number
   sort?: 'name' | 'deadline' | 'tuition' | 'country'
   order?: 'asc' | 'desc'
+  include_demo?: boolean
 }
 
 export const catalog = {
+  fields: () => request<{ items: { key: string; display_name: string }[] }>('/programs/fields'),
   programs: (query: ProgramQuery = {}) =>
     request<Paginated<ProgramSummary>>('/programs', { query: { ...query } }),
+  profilePreview: (query: { page?: number; page_size?: number } = {}) =>
+    request<Paginated<ProgramSummary> & { profile_match: { degree_level: string; field_selected: boolean; country_codes: string[]; exact_match: boolean; availability_note: string | null } }>('/programs/profile-preview', { query: { ...query } }),
   program: (id: string) => request<ProgramDetail>(`/programs/${id}`),
+  demoProgram: (id: string) => request<ProgramDetail>(`/programs/demo/${id}`),
+  profilePreviewProgram: (id: string) => request<ProgramDetail>(`/programs/profile-preview/${id}`),
   requirements: (id: string) =>
     request<{ items: ProgramDetail['requirements'] }>(`/programs/${id}/requirements`),
   fees: (id: string) => request<{ items: ProgramDetail['fees'] }>(`/programs/${id}/fees`),

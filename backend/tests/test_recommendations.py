@@ -8,7 +8,9 @@ import pytest
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.db.seed import run_seed
-from app.models import Program, RecommendationRun, StudentProfile
+from app.models import Field, Program, RecommendationRun, StudentProfile, University
+from app.services.demo_details import build_demo_details
+from sqlalchemy import select
 from app.services import eligibility as eligibility_engine
 from app.services import scoring as scoring_engine
 from conftest import _truncate_all
@@ -43,6 +45,23 @@ def _seeded():
     session = SessionLocal()
     _truncate_all(session)
     run_seed(session)
+    field = session.scalar(select(Field).where(Field.key == "computer_science"))
+    for country, number in (("DE", 999984), ("NL", 999985), ("NL", 999986)):
+        university = University(
+            canonical_name=f"Alder Fictional Institute {country}",
+            slug=f"demo-mass-university-{number}", country_code=country,
+            external_identifiers={"demo_fixture": True, "synthetic": True,
+                                  **build_demo_details(number, country)},
+        )
+        session.add(university)
+        session.flush()
+        session.add(Program(
+            university_id=university.id, country_code=country,
+            canonical_name=f"Master of Science in Fictional Computing {country} — SYNTHETIC DEMO",
+            slug=f"demo-mass-prog-{number}-computing", degree_level="masters",
+            field_id=field.id, publication_status="published", is_active=True,
+        ))
+    session.commit()
     yield session
     session.close()
 
@@ -89,47 +108,43 @@ class TestEligibilityEvaluations:
     def test_every_requirement_returns_full_evidence_shape(self, db, client):
         _register(client)
         _complete_onboarding(client)
-        pid = _program_ids(db, "msc-artificial-intelligence", 1)[0]
+        pid = _program_ids(db, "demo-mass-prog-999984-computing", 1)[0]
         body = client.post("/api/v1/eligibility/evaluations",
                            json={"program_ids": [pid]}).json()["items"][0]
         assert body["status"] in ("eligible", "conditionally_eligible", "ineligible",
                                   "unknown_needs_review")
-        assert body["requirements"], "seeded program must carry requirements"
-        for req in body["requirements"]:
-            assert req["status"] in ("pass", "fail", "conditional", "unknown")
-            assert req["expected_value"] is not None
-            assert req["explanation"]
-            # evidence reference surfaced (source_fact linkage via fact status)
-            assert "requirement_key" in req and "evaluated_value" in req
+        assert body["requirements"] == []
+        assert body["status"] == "unknown_needs_review"
+        assert "Fictional" in body["demo_note"]
 
     def test_unknown_mandatory_requirement_is_never_eligible(self, db, client):
         # prereq courses are untracked in MVP -> mandatory unknown blocks "eligible"
         _register(client)
         _complete_onboarding(client)
-        pid = _program_ids(db, "msc-artificial-intelligence", 1)[0]
+        pid = _program_ids(db, "demo-mass-prog-999984-computing", 1)[0]
         body = client.post("/api/v1/eligibility/evaluations",
                            json={"program_ids": [pid]}).json()["items"][0]
         assert body["status"] == "unknown_needs_review"
-        assert "prereq_programming" in body["unknowns"] or "prereq_calculus" in body["unknowns"]
+        assert body["requirements"] == []
 
-    def test_strong_profile_earns_eligible_on_no_prereq_program(self, db, client):
+    def test_strong_profile_cannot_verify_fictional_eligibility(self, db, client):
         _register(client)
         _complete_onboarding(client)
-        pid = _program_ids(db, "msc-business-analytics", 1)[0]
+        pid = _program_ids(db, "demo-mass-prog-999984-computing", 1)[0]
         body = client.post("/api/v1/eligibility/evaluations",
                            json={"program_ids": [pid]}).json()["items"][0]
-        assert body["status"] == "eligible"
+        assert body["status"] == "unknown_needs_review"
         assert body["unsatisfied"] == [] and body["unknowns"] == []
 
-    def test_insufficient_grade_is_ineligible(self, db, client):
+    def test_insufficient_grade_still_cannot_verify_fictional_eligibility(self, db, client):
         _register(client)
         _complete_onboarding(client, {**STRONG_ONBOARDING, "grade_value": 4.0,
                                       "english_test_overall": 5.0})
-        pid = _program_ids(db, "msc-business-analytics", 1)[0]
+        pid = _program_ids(db, "demo-mass-prog-999984-computing", 1)[0]
         body = client.post("/api/v1/eligibility/evaluations",
                            json={"program_ids": [pid]}).json()["items"][0]
-        assert body["status"] == "ineligible"
-        assert "min_gpa" in body["unsatisfied"]
+        assert body["status"] == "unknown_needs_review"
+        assert body["unsatisfied"] == []
 
 
 class TestEligibilityEngine:
@@ -242,10 +257,10 @@ class TestRecommendationRuns:
         for tier in body["tiers"].values():
             for item in tier:
                 assert item["country_code"] == "DE"
-        # programs outside DE were excluded (visible in explanations as excluded)
+        # Demo shortlist is bounded to the mandatory destination before scoring.
         exp = client.get(f"/api/v1/recommendations/{body['run_id']}/explanations").json()
         excluded = [i for i in exp["items"] if i["why"]["hard_constraint_status"] == "excluded"]
-        assert excluded and body["excluded_count"] >= 1
+        assert not excluded and body["excluded_count"] == 0
         for item in excluded:
             assert any("outside_mandatory_countries" in c or "excluded" in c
                        for c in item["reason_codes"])
@@ -260,11 +275,17 @@ class TestRecommendationRuns:
 
         body = client.post("/api/v1/recommendations", json={
             "filters": {"max_total_budget": {"amount": 1000, "currency": "EUR"}}}).json()
-        assert body["excluded_count"] > 0
+        assert body["excluded_count"] == 0
         exp = client.get(f"/api/v1/recommendations/{body['run_id']}/explanations").json()
         budgeted = [i for i in exp["items"]
                     if "exceeds_budget_ceiling" in i["reason_codes"]]
-        assert budgeted
+        assert not budgeted  # fictional prices do not trigger hard exclusions
+        assert "fictional_demo_programmes_unverified_not_real_university_offers" in body["data_warnings"]
+        assert "affordability_unavailable" not in body["data_warnings"]
+        affordability = [factor for item in exp["items"] for factor in item["score_breakdown"] or []
+                         if factor["dimension"] == "affordability"]
+        assert affordability and all(f["score"] is not None and "Fictional demo" in f["note"]
+                                     for f in affordability)
 
     def test_explanations_include_rule_outcomes_and_dimensions(self, db, client):
         _register(client)
@@ -288,6 +309,50 @@ class TestRecommendationRuns:
                         "outcomes", "destination"} <= dims
                 for b in entry["score_breakdown"]:
                     assert b["score"] is None or 0 <= b["score"] <= 1
+
+    def test_explanations_can_load_one_program_or_only_exclusions(self, db, client):
+        _register(client)
+        _complete_onboarding(client)
+        response = client.post("/api/v1/recommendations", json={})
+        assert response.status_code == 200
+        run = response.json()
+        program = next(item for tier in run["tiers"].values() for item in tier)
+        url = f"/api/v1/recommendations/{run['run_id']}/explanations"
+        response = client.get(url, params={"program_id": program["program_id"]})
+        assert response.status_code == 200
+        assert [item["program_id"] for item in response.json()["items"]] == [program["program_id"]]
+        assert response.json()["items"][0]["why"]["hard_constraint_status"] == "passed"
+        response = client.get(url, params={"excluded_only": True})
+        assert response.status_code == 200
+        assert len(response.json()["items"]) == run["excluded_count"]
+        assert all(item["tier"] is None for item in response.json()["items"])
+
+    def test_demo_shortlist_scores_every_profile_match(self, db, client):
+        fixture = db.scalar(select(Program).where(Program.slug == "demo-mass-prog-999985-computing"))
+        db.add_all([
+            Program(university_id=fixture.university_id, country_code="NL",
+                    canonical_name=fixture.canonical_name, slug=f"demo-mass-prog-test-computing-{i}",
+                    degree_level="masters", field_id=fixture.field_id,
+                    publication_status="published", is_active=True)
+            for i in range(48)
+        ])
+        db.commit()
+        _register(client)
+        _complete_onboarding(client, {
+            **STRONG_ONBOARDING,
+            "desired_degree_title": "Master of Science",
+            "country_preferences": [{"country_code": "DE"}, {"country_code": "NL"}],
+        })
+        response = client.post("/api/v1/recommendations", json={})
+        assert response.status_code == 200, response.text
+        run = response.json()
+        saved = client.get(f"/api/v1/recommendations/{run['run_id']}").json()
+        assert saved["result_summary"] == run["result_summary"]
+        items = [item for tier in saved["tiers"].values() for item in tier]
+        assert len({item["program_id"] for item in items}) == len(items) == 51
+        assert {item["country_code"] for item in items} == {"DE", "NL"}
+        assert all(item["fit_score"] is not None and item["is_demo_preview"] for item in items)
+        assert all(item["demo_department"] == "Department of Computer Science" for item in items)
 
     def test_tier_caps_demote_but_never_drop(self, db, client):
         _register(client)

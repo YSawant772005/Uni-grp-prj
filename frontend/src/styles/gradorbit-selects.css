@@ -1,0 +1,138 @@
+/* One consistent GradOrbit select/menu across student and admin views.
+   Native controls remain in the DOM for Vue v-model, forms and events. */
+select.go-native-select,
+body[data-uni-polish-route='discover'] select.go-native-select {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 1px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  box-shadow: none !important;
+  pointer-events: none !important;
+  clip-path: inset(50%) !important;
+}
+.go-select-trigger,
+button.go-select-trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 14px 10px 16px;
+  border: 1px solid #d2e7dc;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff 50%, #fbfefc 100%);
+  color: #193d30;
+  font: inherit;
+  font-size: .91rem;
+  font-weight: 550;
+  line-height: 1.4;
+  text-align: left;
+  box-shadow: 0 1px 3px rgb(16 79 49 / 3%);
+  appearance: none;
+  cursor: pointer;
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease, transform .18s ease;
+}
+.go-select-trigger--compact,
+button.go-select-trigger--compact { width: auto; min-width: 105px; }
+.go-select-trigger:hover:not(:disabled) { background: #fcfffd; border-color: #9ed9bc; }
+.go-select-trigger:focus-visible,
+.go-select-trigger--open,
+.go-select-trigger--open:focus-visible {
+  outline: none;
+  border-color: #0d9a6b;
+  box-shadow: 0 0 0 4px rgb(17 167 111 / 12%), 0 5px 17px rgb(11 105 73 / 6%);
+}
+.go-select-trigger:disabled { opacity: .53; cursor: not-allowed; background: #f6f8f6; }
+.go-select-current { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.go-select-chevron { display: inline-grid; place-items: center; flex: 0 0 19px; width: 19px; height: 19px; color: #498a70; transition: transform .2s ease; }
+.go-select-chevron svg { width: 18px; height: 18px; }
+.go-select-trigger--open .go-select-chevron { transform: rotate(180deg); }
+.go-select-menu {
+  position: fixed;
+  z-index: 2147482000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #c7e7d4;
+  border-radius: 15px;
+  box-shadow: 0 22px 52px rgb(9 67 43 / 19%), 0 5px 16px rgb(9 67 43 / 7%);
+  animation: go-dropdown-enter .15s cubic-bezier(.2,.85,.3,1) both;
+  color: #224438;
+  font-family: inherit;
+  font-size: .9rem;
+}
+.go-select-menu[data-position='above'] { transform-origin: bottom center; }
+.go-select-search-wrap {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  background: #fbfefc;
+  border-bottom: 1px solid #e8f1ea;
+}
+.go-select-search-icon { color: #168968; font-size: 21px; line-height: 1; }
+.go-select-search,
+.go-select-menu input.go-select-search[type='search'] {
+  min-width: 0;
+  width: 100%;
+  height: 33px;
+  padding: 5px 6px;
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  box-shadow: none;
+  outline: 0;
+  font: inherit;
+  font-size: .86rem;
+  color: #1a4436;
+  background: transparent;
+}
+.go-select-search:focus { box-shadow: none !important; outline: 0 !important; }
+.go-select-search::placeholder { color: #8ba99b; }
+.go-select-options {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #b9d8ca transparent;
+  padding: 6px;
+}
+.go-select-option {
+  min-height: 39px;
+  display: flex;
+  align-items: center;
+  padding: 9px 11px;
+  border-radius: 9px;
+  font-size: .86rem;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: background-color .13s ease;
+}
+.go-select-option--active:not(.go-select-option--disabled),
+.go-select-option:hover:not(.go-select-option--disabled) { background: #eef9f2; color: #08774f; }
+.go-select-option--selected { background: #ddf5e7; color: #067953; font-weight: 750; }
+.go-select-option--selected::after { content: '✓'; font-weight: 900; color: #109565; margin-left: auto; padding-left: 10px; }
+.go-select-option--disabled { color: #aab9af; background: #fafbfa; cursor: not-allowed; }
+.go-select-empty { padding: 15px 11px; color: #6e8b7d; margin: 0; }
+/* Match the Discover search console's existing height and emerald palette. */
+body[data-uni-polish-route='discover'] main .discover-filter-grid button.go-select-trigger { min-height: 54px; height: 54px; }
+body[data-uni-polish-route='discover'] main .discover-toolbar button.go-select-trigger { min-height: 42px; height: 42px; }
+/* Compact sorting/grouped filter controls keep their alignment. */
+.row button.go-select-trigger--compact { min-height: 41px; }
+@keyframes go-dropdown-enter { from { opacity: 0; translate: 0 -5px; } to { opacity: 1; translate: 0 0; } }
+@media (max-width: 600px) { .go-select-trigger { min-height: 48px; } .go-select-menu { border-radius: 12px; } }
+@media (prefers-reduced-motion: reduce) {
+  .go-select-trigger, .go-select-chevron, .go-select-option { transition: none !important; }
+  .go-select-menu { animation: none !important; }
+}

@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { catalog } from '../../services/api/catalog'
 import { profile as profileApi } from '../../services/api/account'
 import { useAsync } from '../../composables/useAsync'
 import { useSavedStore } from '../../stores/saved'
 import { useAuthStore } from '../../stores/auth'
-import { formatDate, humanize } from '../../utils/format'
+import { formatDate, formatMoney, humanize } from '../../utils/format'
 import AsyncState from '../../components/AsyncState.vue'
-import StatusBadge from '../../components/StatusBadge.vue'
 import type { Completeness, Country, Profile } from '../../types/api'
 
 const auth = useAuthStore()
@@ -60,7 +59,7 @@ const profileRows = computed(() => {
   pushIf(out, 'Work experience', p.work_experience_months, ' months')
   pushIf(out, 'Career goal', p.career_goal)
   if (p.budget_amount !== null && p.budget_currency) {
-    out.push({ label: 'Budget', value: `${p.budget_currency} ${p.budget_amount}${p.budget_basis ? ` - ${humanize(p.budget_basis)}` : ''}` })
+    out.push({ label: 'Budget', value: `${formatMoney(p.budget_amount, p.budget_currency)}${p.budget_basis ? ` · ${humanize(p.budget_basis)}` : ''}` })
   }
   if (p.target_intake_year !== null && p.target_intake_term) {
     out.push({ label: 'Target intake', value: `${humanize(p.target_intake_term)} ${p.target_intake_year}` })
@@ -81,6 +80,10 @@ const preferences = computed(() => {
   const prefs = [...(profile.value?.country_preferences ?? [])]
   return prefs.sort((a, b) => a.preference_rank - b.preference_rank)
 })
+const showAllDestinations = ref(false)
+const destinationPreviewSize = 5
+const visibleDestinations = computed(() => showAllDestinations.value
+  ? preferences.value : preferences.value.slice(0, destinationPreviewSize))
 
 const priorities = computed(() => (profile.value?.priorities ?? []).slice().sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)))
 
@@ -109,13 +112,10 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
     <section class="upf-hero">
       <div class="upf-hero-copy">
         <div class="upf-eyebrow"><span class="upf-dot" /> YOUR PROFILE SPACE</div>
-        <h1>Make your <span>profile</span> feel complete.</h1>
-        <p>
-          Review your academic background, goals and destinations in one clean place. This refreshed profile is built to feel
-          more premium, more animated and easier to scan.
-        </p>
+        <h1>Your study <span>profile</span></h1>
+        <p>Review the academic details, study goals, and destinations GradOrbit uses to build your shortlist.</p>
         <div class="upf-hero-actions">
-          <RouterLink to="/onboarding" class="upf-btn upf-btn-primary">Edit via onboarding wizard <span aria-hidden="true">↗</span></RouterLink>
+          <RouterLink to="/onboarding" class="upf-btn upf-btn-primary">Edit profile <span aria-hidden="true">↗</span></RouterLink>
           <RouterLink to="/shortlist" class="upf-btn upf-btn-secondary">View shortlist <span aria-hidden="true">→</span></RouterLink>
         </div>
       </div>
@@ -124,18 +124,11 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
         <div class="upf-orbit-ring"></div>
         <div class="upf-floating-card upf-main-float">
           <div class="upf-avatar">{{ heroInitial }}</div>
-          <strong>{{ heroName }}</strong>
-          <span>{{ desiredDegree }}</span>
-          <small>{{ fieldLabel }}</small>
-          <div class="upf-pill">{{ completionPercent }}% ready</div>
-        </div>
-        <div class="upf-floating-card upf-mini-float upf-mini-top">
-          <strong>{{ preferredCount }}</strong>
-          <span>Preferred countries</span>
-        </div>
-        <div class="upf-floating-card upf-mini-float upf-mini-bottom">
-          <strong>{{ savedCount }}</strong>
-          <span>Saved programs</span>
+          <div class="upf-profile-summary">
+            <strong>{{ heroName }}</strong>
+            <span>{{ desiredDegree }}</span>
+            <small>{{ fieldLabel }}</small>
+          </div>
         </div>
       </div>
     </section>
@@ -189,7 +182,6 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
         </section>
 
         <div class="upf-grid">
-          <div class="upf-main-column">
             <section class="upf-panel">
               <div class="upf-panel-header">
                 <div>
@@ -239,7 +231,7 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
                   <h2>Goals, preferences and fit</h2>
                 </div>
               </div>
-              <dl class="upf-kv-grid upf-kv-grid-compact">
+              <dl class="upf-kv-grid">
                 <template v-for="row in studyRows" :key="row.label">
                   <div class="upf-kv-card">
                     <dt>{{ row.label }}</dt>
@@ -248,15 +240,13 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
                 </template>
               </dl>
             </section>
-          </div>
-
-          <div class="upf-side-column">
             <section class="upf-panel upf-glass-panel">
               <div class="upf-panel-header">
                 <div>
                   <div class="upf-section-overline">DESTINATIONS</div>
                   <h2>Where you want to study</h2>
                 </div>
+                <span v-if="preferences.length" class="destination-count">{{ preferences.length }} selected</span>
               </div>
 
               <p v-if="preferences.length === 0" class="upf-empty-note">
@@ -264,15 +254,21 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
                 <RouterLink to="/onboarding">Add them in onboarding</RouterLink>.
               </p>
 
-              <div v-else class="upf-chip-list">
-                <div v-for="pref in preferences" :key="pref.country_code" class="upf-chip-card">
-                  <div>
+              <template v-else>
+                <ol id="profile-destinations" class="destination-list"
+                  :class="{ 'destination-list-expanded': showAllDestinations }"
+                  :tabindex="showAllDestinations ? 0 : undefined" aria-label="Ranked destination preferences">
+                  <li v-for="pref in visibleDestinations" :key="pref.country_code" class="destination-row">
+                    <span class="destination-rank" :aria-label="`Preference ${pref.preference_rank}`">{{ pref.preference_rank }}</span>
                     <strong>{{ displayName(pref.country_code) }}</strong>
-                    <span>Preference #{{ pref.preference_rank }}</span>
-                  </div>
-                  <StatusBadge v-if="pref.is_mandatory" status="candidate" label="mandatory" />
-                </div>
-              </div>
+                    <span v-if="pref.is_mandatory" class="destination-required">Required</span>
+                  </li>
+                </ol>
+                <button v-if="preferences.length > destinationPreviewSize" class="btn btn-sm destination-toggle" type="button"
+                  :aria-expanded="showAllDestinations" aria-controls="profile-destinations" @click="showAllDestinations = !showAllDestinations">
+                  {{ showAllDestinations ? 'Show fewer destinations' : `Show all ${preferences.length} destinations` }}
+                </button>
+              </template>
             </section>
 
             <section class="upf-panel upf-glass-panel">
@@ -313,7 +309,6 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
               </ul>
               <RouterLink to="/onboarding" class="upf-btn upf-btn-secondary upf-btn-wide">Refine my profile →</RouterLink>
             </section>
-          </div>
         </div>
       </div>
     </AsyncState>
@@ -321,6 +316,14 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
 </template>
 
 <style scoped>
+.destination-count { padding: 4px 8px; border-radius: 7px; background: #eaf6ef; color: #2c624d; font-size: .75rem; font-weight: 700; }
+.destination-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }
+.destination-list-expanded { max-height: 350px; overflow-y: auto; overscroll-behavior: contain; }
+.destination-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e0ebe4; border-radius: 10px; background: #fbfdfa; color: #234f3f; font-size: .83rem; }
+.destination-row strong { overflow-wrap: anywhere; }
+.destination-rank { min-width: 27px; padding: 3px; border-radius: 6px; color: #376b58; background: #eaf4ed; text-align: center; font-size: .74rem; font-weight: 730; font-variant-numeric: tabular-nums; }
+.destination-required { padding: 2px 7px; border-radius: 99px; color: #6c5127; background: #faf1df; font-size: .7rem; font-weight: 660; }
+.destination-toggle { margin-top: 10px; }
 .upf-page {
   --upf-bg: #f4fbf7;
   --upf-card: #ffffff;
@@ -334,7 +337,7 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
   width: 100%;
   max-width: none;
   color: var(--upf-ink);
-  padding: 10px 0 36px;
+  padding: 0 0 24px;
 }
 .upf-page * { box-sizing: border-box; }
 .upf-page a { text-decoration: none; }
@@ -343,14 +346,14 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
   position: relative;
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 30%);
   align-items: center;
   gap: 28px;
-  padding: 36px clamp(22px, 3vw, 42px);
+  padding: clamp(20px, 2.2vw, 32px) clamp(22px, 3vw, 42px);
   border-radius: 26px;
   border: 1px solid #d3e9de;
   background: linear-gradient(135deg, #ebfbf2 0%, #f8fdf9 48%, #e1f5ea 100%);
-  margin-bottom: 22px;
+  margin-bottom: 16px;
 }
 .upf-hero::before,
 .upf-hero::after {
@@ -433,17 +436,20 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
 
 .upf-hero-visual {
   position: relative;
-  min-height: 270px;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 15px 0;
 }
 .upf-orbit-ring {
   position: absolute;
-  inset: 12px;
+  inset: 3px 7%;
   border-radius: 50%;
   border: 1px dashed rgba(10, 139, 105, 0.25);
   animation: upf-spin 18s linear infinite;
 }
 .upf-floating-card {
-  position: absolute;
+  position: relative;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid rgba(213, 233, 224, 0.95);
   border-radius: 20px;
@@ -451,30 +457,27 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
   backdrop-filter: blur(10px);
 }
 .upf-main-float {
-  left: 50%;
-  top: 52%;
-  width: min(290px, 80%);
-  transform: translate(-50%, -50%);
-  padding: 22px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
+  width: min(360px, 100%);
+  padding: 16px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 13px;
   animation: upf-float-main 6s ease-in-out infinite;
 }
 .upf-avatar {
-  width: 68px;
-  height: 68px;
-  border-radius: 22px;
+  width: 52px;
+  height: 52px;
+  border-radius: 17px;
   display: grid;
   place-items: center;
   background: linear-gradient(135deg, #0a8b69, #19b487);
   color: #ffffff;
-  font-size: 1.8rem;
+  font-size: 1.4rem;
   font-weight: 900;
   box-shadow: 0 16px 30px rgba(10, 139, 105, 0.24);
 }
+.upf-profile-summary { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .upf-main-float strong {
   font-size: 1.15rem;
 }
@@ -482,34 +485,6 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
 .upf-main-float small {
   color: var(--upf-ink-soft);
 }
-.upf-pill {
-  margin-top: 4px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: #e7faf0;
-  color: #08755a;
-  font-size: 0.78rem;
-  font-weight: 800;
-}
-.upf-mini-float {
-  width: 150px;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.upf-mini-top {
-  right: 2%;
-  top: 9%;
-  animation: upf-float-side 5.8s ease-in-out infinite;
-}
-.upf-mini-bottom {
-  left: 5%;
-  bottom: 9%;
-  animation: upf-float-side 6.5s ease-in-out infinite reverse;
-}
-.upf-mini-float strong { font-size: 1.15rem; }
-.upf-mini-float span { color: var(--upf-ink-soft); font-size: 0.8rem; }
 
 .upf-alert {
   display: flex;
@@ -531,17 +506,20 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
 .upf-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 22px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 .upf-stat-card {
   position: relative;
   overflow: hidden;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  align-content: center;
   background: var(--upf-card);
   border: 1px solid var(--upf-line);
   border-radius: 20px;
-  padding: 20px;
-  min-height: 162px;
+  padding: 14px;
   box-shadow: 0 10px 28px rgba(18, 68, 52, 0.06);
   transition: transform 0.18s ease, border-color 0.18s ease;
   animation: upf-soft-bob 7s ease-in-out infinite;
@@ -554,6 +532,7 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
   border-color: #a9d6bf;
 }
 .upf-stat-icon {
+  grid-row: span 3;
   width: 42px;
   height: 42px;
   border-radius: 14px;
@@ -561,7 +540,6 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
   place-items: center;
   font-weight: 900;
   font-size: 1.1rem;
-  margin-bottom: 16px;
 }
 .upf-stat-green { background: #e6fbf0; color: #0a8b69; }
 .upf-stat-blue { background: #ecf6ff; color: #2f86d9; }
@@ -569,10 +547,9 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
 .upf-stat-gold { background: #fff5de; color: #b1841e; }
 .upf-stat-card strong {
   display: block;
-  font-size: 1.95rem;
+  font-size: 1.6rem;
   line-height: 1.05;
   letter-spacing: -0.05em;
-  margin-bottom: 8px;
 }
 .upf-stat-card span {
   display: block;
@@ -580,28 +557,21 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
 }
 .upf-stat-card small {
   display: block;
-  margin-top: 8px;
   color: var(--upf-ink-soft);
   line-height: 1.45;
 }
 
 .upf-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 0.8fr);
-  gap: 20px;
-  align-items: start;
-}
-.upf-main-column,
-.upf-side-column {
-  display: grid;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
   min-width: 0;
 }
 .upf-panel {
   background: var(--upf-card);
   border: 1px solid var(--upf-line);
   border-radius: 22px;
-  padding: 24px;
+  padding: clamp(16px, 1.8vw, 23px);
   box-shadow: 0 10px 26px rgba(17, 66, 51, 0.05);
 }
 .upf-glass-panel {
@@ -612,7 +582,7 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
   align-items: start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
 .upf-panel-header h2 {
   margin: 8px 0 0;
@@ -654,15 +624,13 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
 
 .upf-kv-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.upf-kv-grid-compact {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  margin: 0;
 }
 .upf-kv-card {
   min-width: 0;
-  padding: 16px 18px;
+  padding: 12px 14px;
   border-radius: 18px;
   border: 1px solid #e1ece6;
   background: #fbfefd;
@@ -735,12 +703,8 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
 .upf-tip-list li + li { margin-top: 10px; }
 
 @keyframes upf-float-main {
-  0%, 100% { transform: translate(-50%, -50%) translateY(0px); }
-  50% { transform: translate(-50%, -50%) translateY(-10px); }
-}
-@keyframes upf-float-side {
   0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-8px); }
+  50% { transform: translateY(-6px); }
 }
 @keyframes upf-soft-bob {
   0%, 100% { transform: translateY(0px); }
@@ -753,33 +717,25 @@ const topCountries = computed(() => preferences.value.slice(0, 3).map((pref) => 
 
 @media (max-width: 1100px) {
   .upf-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .upf-grid { grid-template-columns: 1fr; }
-  .upf-side-column { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 820px) {
-  .upf-hero { grid-template-columns: 1fr; }
-  .upf-hero-visual { min-height: 230px; }
-  .upf-highlight-row,
-  .upf-kv-grid,
-  .upf-kv-grid-compact,
-  .upf-side-column { grid-template-columns: 1fr; }
+  .upf-hero { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .upf-hero-visual { justify-items: start; padding: 7px 0; }
+  .upf-orbit-ring { display: none; }
 }
 @media (max-width: 640px) {
   .upf-hero { padding: 24px 18px; border-radius: 20px; }
   .upf-panel { padding: 18px; border-radius: 18px; }
-  .upf-stats { grid-template-columns: 1fr; gap: 12px; }
+  .upf-stats { grid-template-columns: 1fr; gap: 8px; }
+  .upf-highlight-row { grid-template-columns: minmax(0, 1fr); }
   .upf-alert, .upf-panel-header, .upf-chip-card, .upf-priority-item { flex-direction: column; align-items: flex-start; }
   .upf-header-meta { white-space: normal; }
   .upf-hero-actions { flex-direction: column; }
   .upf-btn { width: 100%; }
-  .upf-main-float { width: min(280px, 86%); }
-  .upf-mini-float { width: 132px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .upf-orbit-ring,
   .upf-main-float,
-  .upf-mini-top,
-  .upf-mini-bottom,
   .upf-stat-card,
   .upf-btn { animation: none !important; transition: none !important; }
 }

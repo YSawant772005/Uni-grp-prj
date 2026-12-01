@@ -9,9 +9,10 @@ const ui = useUiStore()
 const router = useRouter()
 
 async function logout() {
-  await auth.logout()
-  ui.push('You are signed out.', 'success')
-  void router.push('/')
+  const signOut = auth.logout()
+  void router.replace('/')
+  const confirmed = await signOut
+  if (!confirmed) ui.push('Signed out here, but the server could not confirm logout. Please try again.', 'error')
 }
 </script>
 

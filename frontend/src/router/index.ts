@@ -180,6 +180,42 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'Admin console', roles: ['reviewer', 'admin'] },
       },
       {
+        path: 'student-accounts',
+        name: 'admin-student-accounts',
+        component: () => import('../features/admin/StudentAccountsView.vue'),
+        meta: { title: 'Student accounts', roles: ['admin'] },
+      },
+      {
+        path: 'student-shortlists',
+        name: 'admin-student-shortlists',
+        component: () => import('../features/admin/StudentShortlistsView.vue'),
+        meta: { title: 'Student shortlists', roles: ['admin'] },
+      },
+      {
+        path: 'identity-reviews',
+        name: 'admin-identity-reviews',
+        component: () => import('../features/admin/IdentityReviewView.vue'),
+        meta: { title: 'Institution identity reviews', roles: ['reviewer', 'admin'] },
+      },
+      {
+        path: 'institution-reviews',
+        name: 'admin-institution-reviews',
+        component: () => import('../features/admin/InstitutionReviewView.vue'),
+        meta: { title: 'Institution reviews', roles: ['reviewer', 'admin'] },
+      },
+      {
+        path: 'institution-reviews/:universityId',
+        name: 'admin-institution-review',
+        component: () => import('../features/admin/InstitutionReviewView.vue'),
+        meta: { title: 'Institution review details', roles: ['reviewer', 'admin'] },
+      },
+      {
+        path: 'program-publication',
+        name: 'admin-program-publication',
+        component: () => import('../features/admin/ProgramPublicationView.vue'),
+        meta: { title: 'Program publication review', roles: ['reviewer', 'admin'] },
+      },
+      {
         path: 'review',
         name: 'admin-review',
         component: () => import('../features/admin/ReviewQueueView.vue'),
@@ -228,8 +264,11 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior(_to, _from, saved) {
-    return saved ?? { top: 0 }
+  scrollBehavior(to, from, saved) {
+    if (saved) return saved
+    if (to.name === 'destinations' && from.name === 'destinations'
+      && to.query.page === from.query.page && to.query.page_size === from.query.page_size) return false
+    return { top: 0 }
   },
 })
 
@@ -259,5 +298,5 @@ router.beforeEach(async (to) => {
 
 router.afterEach((to) => {
   const title = (to.meta.title as string | undefined) ?? 'Page not found'
-  document.title = `${title} · University Shortlisting Tool`
+  document.title = `${title} · GradOrbit`
 })

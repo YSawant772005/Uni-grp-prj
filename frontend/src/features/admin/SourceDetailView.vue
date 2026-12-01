@@ -160,7 +160,7 @@ async function saveMetadata() {
       <RouterLink to="/admin/sources" class="btn">Back to registry</RouterLink>
     </template>
 
-    <div v-if="source" class="stack">
+    <div v-if="source" class="stack grad-admin-upgraded grad-admin-source-detail">
       <div class="row-between">
         <div>
           <p class="small muted" style="margin: 0">
