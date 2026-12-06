@@ -1,4 +1,4 @@
-# University Shortlisting Tool
+﻿# University Shortlisting Tool
 
 **Evidence-first international Master's shortlisting platform for Indian applicants.**
 
@@ -30,15 +30,15 @@ Indian students applying for Master's programs abroad rely on fragmented portals
 
 ```text
 Browser (Vue 3 + TypeScript + Pinia + Vue Router)
-        │
-        ▼  REST (/api/v1, HttpOnly Cookie JWT)
+        â”‚
+        â–¼  REST (/api/v1, HttpOnly Cookie JWT)
 NGINX Reverse Proxy
-        │
-        ▼
+        â”‚
+        â–¼
 FastAPI Backend (SQLAlchemy 2 + Alembic + APScheduler)
-        │
-        ▼
-PostgreSQL 16 (42 relational tables · 78 FKs · 29 CHECK constraints)
+        â”‚
+        â–¼
+PostgreSQL 16 (42 relational tables Â· 78 FKs Â· 29 CHECK constraints)
 ```
 
 - **Frontend:** Vue 3, TypeScript, Vite, Pinia, Vue Router
@@ -48,11 +48,11 @@ PostgreSQL 16 (42 relational tables · 78 FKs · 29 CHECK constraints)
 
 ## Product Specifications (`docs/`)
 
-- [`docs/UI_Flow_and_Routes.md`](docs/UI_Flow_and_Routes.md) — User journeys, route inventory, states, and product principles
-- [`docs/API_Contract.md`](docs/API_Contract.md) — `/api/v1` endpoint contracts, error envelopes, pagination, and auth rules
-- [`docs/Database_Schema.md`](docs/Database_Schema.md) — Full relational & provenance schema
-- [`docs/rules.md`](docs/rules.md) — Engineering and data-honesty guardrails
-- [`docs/UNIVERSITY_SHORTLISTING_PROJECT_STATUS.md`](docs/UNIVERSITY_SHORTLISTING_PROJECT_STATUS.md) — Recorded architectural decisions and milestone verification log
+- [`docs/UI_Flow_and_Routes.md`](docs/UI_Flow_and_Routes.md) â€” User journeys, route inventory, states, and product principles
+- [`docs/API_Contract.md`](docs/API_Contract.md) â€” `/api/v1` endpoint contracts, error envelopes, pagination, and auth rules
+- [`docs/Database_Schema.md`](docs/Database_Schema.md) â€” Full relational & provenance schema
+- [`docs/rules.md`](docs/rules.md) â€” Engineering and data-honesty guardrails
+- [`docs/UNIVERSITY_SHORTLISTING_PROJECT_STATUS.md`](docs/UNIVERSITY_SHORTLISTING_PROJECT_STATUS.md) â€” Recorded architectural decisions and milestone verification log
 
 ## Quick Start
 
@@ -91,3 +91,11 @@ npm run dev
 1. Expand verified public ingestion connectors with live university source citations.
 2. Add user funnel telemetry across onboarding completion and shortlist comparison.
 3. Enable async document/transcript extraction and public read-only compare links.
+
+
+## My Role & Product Management Contributions (@YSawant772005)
+
+- **Role:** Product Builder & Spec Author (User Journeys -> Data Honesty Rules -> MVP Prioritization -> Full-Stack Execution)
+- **MVP Scope & Prioritization:** Designed an 8-question fast onboarding loop and deliberately deferred 6 non-core features (email reset, transcript parsing, student reviews, public compare, notifications, export) in [UNIVERSITY_SHORTLISTING_PROJECT_STATUS.md](docs/UNIVERSITY_SHORTLISTING_PROJECT_STATUS.md) to ship the core shortlisting & ROI engine cleanly.
+- **Data-Honesty Product Rules:** Enforced separation of hard Eligibility vs. Fit Tiers (Ambitious / Target / Safer-fit) and prohibited fake $0 tuition placeholders—requiring explicit unavailable states and flagged DEMO FIXTURE records ([docs/rules.md](docs/rules.md)).
+- **Spec-First Alignment:** Authored [UI_Flow_and_Routes.md](docs/UI_Flow_and_Routes.md), [API_Contract.md](docs/API_Contract.md), and [Database_Schema.md](docs/Database_Schema.md) (42 provenance-tracked tables) prior to UI/API build.
