@@ -93,9 +93,9 @@ npm run dev
 3. Enable async document/transcript extraction and public read-only compare links.
 
 
-## My Role & Product Management Contributions (@YSawant772005)
+## My Role & Product Decisions (@YSawant772005)
 
-- **Role:** Product Builder & Spec Author (User Journeys -> Data Honesty Rules -> MVP Prioritization -> Full-Stack Execution)
-- **MVP Scope & Prioritization:** Designed an 8-question fast onboarding loop and deliberately deferred 6 non-core features (email reset, transcript parsing, student reviews, public compare, notifications, export) in [UNIVERSITY_SHORTLISTING_PROJECT_STATUS.md](docs/UNIVERSITY_SHORTLISTING_PROJECT_STATUS.md) to ship the core shortlisting & ROI engine cleanly.
-- **Data-Honesty Product Rules:** Enforced separation of hard Eligibility vs. Fit Tiers (Ambitious / Target / Safer-fit) and prohibited fake $0 tuition placeholders—requiring explicit unavailable states and flagged DEMO FIXTURE records ([docs/rules.md](docs/rules.md)).
-- **Spec-First Alignment:** Authored [UI_Flow_and_Routes.md](docs/UI_Flow_and_Routes.md), [API_Contract.md](docs/API_Contract.md), and [Database_Schema.md](docs/Database_Schema.md) (42 provenance-tracked tables) prior to UI/API build.
+- **What I Owned:** Product specs, user journey design, MVP scoping, and full-stack build.
+- **Keeping Onboarding Simple:** Students drop off when forms are too long, so I designed an 8-question quick setup first and intentionally left 6 non-essential features (email resets, transcript parsing, reviews, notifications, etc.) for later ([`PROJECT_STATUS.md`](docs/UNIVERSITY_SHORTLISTING_PROJECT_STATUS.md)).
+- **Being Honest With Users:** Separated *"Can I apply?"* (eligibility) from *"Is this a good fit?"* (`Ambitious / Target / Safer-fit`), and required the app to show `Unavailable` when fees aren't published instead of misleading `$0` numbers ([`docs/rules.md`](docs/rules.md)).
+- **Specs Written First:** [`UI_Flow_and_Routes.md`](docs/UI_Flow_and_Routes.md), [`API_Contract.md`](docs/API_Contract.md), and [`Database_Schema.md`](docs/Database_Schema.md).
